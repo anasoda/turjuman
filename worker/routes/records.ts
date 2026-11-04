@@ -24,7 +24,7 @@ const dailySchema = z.object({
   to: pos.nullable().default(null),
   grade: z.string().max(30).default(""),
   /** مسار المراجعة (§16): المحفّظ يحدّد بدايتها ونهايتها بحرية، وتُقترح بداية اليوم من نهاية آخر مراجعة */
-  review: z.object({ from: pos, to: pos, grade: z.string().max(30).default("") }).nullable().default(null),
+  review: z.object({ from: pos, to: pos, grade: z.string().max(30).default(""), general: z.boolean().default(false) }).nullable().default(null),
   /** المطلوب من الطالب في اللقاء القادم: حفظ ومراجعة معاً ممكنان؛ يُرسَل إشعاراً فورياً لولي الأمر عند تغييره */
   next: z.object({
     memorize: z.object({ from: pos, to: pos }).nullable().default(null),
@@ -38,7 +38,7 @@ const DAILY_SELECT = `SELECT d.id, d.student_id AS studentId, d.date, d.attendan
         d.from_surah AS fromSurah, d.from_ayah AS fromAyah, d.to_surah AS toSurah, d.to_ayah AS toAyah,
         d.verses, d.pages, d.grade, d.note, d.updated_at AS updatedAt,
         d.review_from_surah AS reviewFromSurah, d.review_from_ayah AS reviewFromAyah, d.review_to_surah AS reviewToSurah, d.review_to_ayah AS reviewToAyah,
-        d.review_verses AS reviewVerses, d.review_pages AS reviewPages, d.review_grade AS reviewGrade,
+        d.review_verses AS reviewVerses, d.review_pages AS reviewPages, d.review_grade AS reviewGrade, d.review_general AS reviewGeneral,
         d.next_memorize_from_surah AS nextMemorizeFromSurah, d.next_memorize_from_ayah AS nextMemorizeFromAyah,
         d.next_memorize_to_surah AS nextMemorizeToSurah, d.next_memorize_to_ayah AS nextMemorizeToAyah,
         d.next_review_from_surah AS nextReviewFromSurah, d.next_review_from_ayah AS nextReviewFromAyah,
@@ -113,9 +113,53 @@ dailyRoutes.get("/board", requireAuth("admin", "secretary", "teacher", "stage_ma
   const noticeBy = new Map(notices.map((n) => [n.studentId, n.reason]));
   const cancellation = await c.env.DB.prepare("SELECT id, reason FROM session_cancellations WHERE circle_id = ? AND date = ?").bind(circleId, date).first<{ id: string; reason: string }>();
   return c.json({
-    date, circleId, circleName: circle.name, scheduled, monthSessions: await monthSessionCount(c.env.DB, circleId, date), cancellation: cancellation ?? null,
+    date, circleId, circleName: circle.name, scheduled, tests: await circleTests(c.env.DB, auth.centerId, circleId, date, date), monthSessions: await monthSessionCount(c.env.DB, circleId, date), cancellation: cancellation ?? null,
     rows: students.map((s) => ({ student: { ...s, nextStart: nextStart(s.direction, { surah: s.lastSurah, ayah: s.lastAyah }), ...reviewHint(s.direction, lastRev.get(s.id), s.reviewStartSurah, s.reviewStartAyah) }, record: byStudent.get(s.id) ?? null, absenceNotice: noticeBy.get(s.id) ?? null }))
   });
+});
+
+/** الاختبارات المنتهية لطلاب الحلقة في فترة (لتقارير المجموعة). */
+async function circleTests(db: D1Database, centerId: string, circleId: string, from: string, to: string) {
+  const { results } = await db.prepare(
+    `SELECT student_id AS studentId, test_date AS date, range_text AS rangeText, score, passed FROM tests
+      WHERE center_id = ? AND circle_id = ? AND status = 'completed' AND test_date BETWEEN ? AND ? ORDER BY test_date, created_at`
+  ).bind(centerId, circleId, from, to).all();
+  return results;
+}
+
+/** ملخص فترة (أسبوع/شهر) لتقرير المجموعة: طلاب الحلقة في آخر الفترة، وسجلاتهم واختباراتهم فيها. */
+dailyRoutes.get("/summary", requireAuth("admin", "secretary", "teacher", "stage_manager"), async (c) => {
+  const auth = c.get("auth");
+  const url = new URL(c.req.url);
+  const from = url.searchParams.get("from") || "";
+  const to = url.searchParams.get("to") || "";
+  if (!DATE_RE.test(from) || !DATE_RE.test(to) || from > to) fail(400, "الفترة غير صالحة");
+  if ((Date.parse(to) - Date.parse(from)) / 86400000 > 31) fail(400, "الفترة أطول من شهر");
+  let circleId = url.searchParams.get("circleId") || "";
+  if (auth.role === "teacher") circleId = pickTeacherCircle(c, circleId);
+  if (!circleId) fail(400, "اختر الحلقة");
+  if (auth.role === "stage_manager") await assertStageCircle(c, circleId);
+  const circle = await c.env.DB.prepare("SELECT id, name FROM circles WHERE id = ? AND center_id = ?").bind(circleId, auth.centerId).first<{ id: string; name: string }>();
+  if (!circle) fail(404, "الحلقة غير موجودة");
+  const { results: students } = await c.env.DB.prepare(
+    `SELECT s.id, s.name, s.direction FROM students s WHERE s.center_id = ? AND ${circleOnSql("s")} = ? AND s.archived_at IS NULL ORDER BY s.name`
+  ).bind(auth.centerId, to, circleId).all();
+  const { results: records } = await c.env.DB.prepare(
+    `SELECT d.student_id AS studentId, d.date, d.attendance, d.from_surah AS fromSurah, d.from_ayah AS fromAyah, d.to_surah AS toSurah, d.to_ayah AS toAyah,
+            d.review_from_surah AS reviewFromSurah, d.review_from_ayah AS reviewFromAyah, d.review_to_surah AS reviewToSurah, d.review_to_ayah AS reviewToAyah, d.review_general AS reviewGeneral
+       FROM daily_records d JOIN students s ON s.id = d.student_id
+      WHERE d.center_id = ? AND ${circleOnSql("s", "d.date")} = ? AND d.date BETWEEN ? AND ? ORDER BY d.date`
+  ).bind(auth.centerId, circleId, from, to).all();
+  const { results: sards } = await c.env.DB.prepare(
+    `SELECT student_id AS studentId, date, stage, from_surah AS fromSurah, from_ayah AS fromAyah, to_surah AS toSurah, to_ayah AS toAyah, score, band
+       FROM sard_records WHERE center_id = ? AND circle_id = ? AND date BETWEEN ? AND ? ORDER BY date, created_at`
+  ).bind(auth.centerId, circleId, from, to).all();
+  // خطة شهر نهاية الفترة (نسبة الإنجاز)
+  const { results: plans } = await c.env.DB.prepare(
+    `SELECT p.student_id AS studentId, p.memorize_pages AS memorizePages, p.review_pages AS reviewPages FROM student_monthly_plans p
+       JOIN students s ON s.id = p.student_id WHERE p.center_id = ? AND p.month = ? AND ${circleOnSql("s")} = ?`
+  ).bind(auth.centerId, monthOf(to), to, circleId).all();
+  return c.json({ circleId, circleName: circle.name, from, to, students, records, sards, plans, tests: await circleTests(c.env.DB, auth.centerId, circleId, from, to) });
 });
 
 /** مقترح بداية المراجعة (بعد نهاية آخر مراجعة وفق اتجاه تلك المراجعة) وآخر نهاية للعرض. */
@@ -205,22 +249,22 @@ dailyRoutes.post("/", requireAuth("admin", "secretary", "teacher", "stage_manage
   const id = existing?.id ?? newId();
   await c.env.DB.prepare(
     `INSERT INTO daily_records (id, center_id, student_id, circle_id, recorded_by, date, attendance, direction, from_surah, from_ayah, to_surah, to_ayah, verses, pages, grade, note, created_at, updated_at,
-                                review_from_surah, review_from_ayah, review_to_surah, review_to_ayah, review_verses, review_pages, review_grade,
+                                review_from_surah, review_from_ayah, review_to_surah, review_to_ayah, review_verses, review_pages, review_grade, review_general,
                                 next_memorize_from_surah, next_memorize_from_ayah, next_memorize_to_surah, next_memorize_to_ayah,
                                 next_review_from_surah, next_review_from_ayah, next_review_to_surah, next_review_to_ayah, next_note)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(student_id, date) DO UPDATE SET circle_id = excluded.circle_id, recorded_by = excluded.recorded_by, attendance = excluded.attendance, direction = excluded.direction,
        from_surah = excluded.from_surah, from_ayah = excluded.from_ayah, to_surah = excluded.to_surah, to_ayah = excluded.to_ayah,
        verses = excluded.verses, pages = excluded.pages, grade = excluded.grade, note = excluded.note, updated_at = excluded.updated_at,
        review_from_surah = excluded.review_from_surah, review_from_ayah = excluded.review_from_ayah, review_to_surah = excluded.review_to_surah, review_to_ayah = excluded.review_to_ayah,
-       review_verses = excluded.review_verses, review_pages = excluded.review_pages, review_grade = excluded.review_grade,
+       review_verses = excluded.review_verses, review_pages = excluded.review_pages, review_grade = excluded.review_grade, review_general = excluded.review_general,
        next_memorize_from_surah = excluded.next_memorize_from_surah, next_memorize_from_ayah = excluded.next_memorize_from_ayah,
        next_memorize_to_surah = excluded.next_memorize_to_surah, next_memorize_to_ayah = excluded.next_memorize_to_ayah,
        next_review_from_surah = excluded.next_review_from_surah, next_review_from_ayah = excluded.next_review_from_ayah,
        next_review_to_surah = excluded.next_review_to_surah, next_review_to_ayah = excluded.next_review_to_ayah, next_note = excluded.next_note`
   ).bind(id, auth.centerId, student.id, circleId, auth.userId, b.date, b.attendance, student.direction, from?.surah ?? null, from?.ayah ?? null, to?.surah ?? null, to?.ayah ?? null,
     verses, pages, b.grade, b.note, now, now,
-    rFrom?.surah ?? null, rFrom?.ayah ?? null, rTo?.surah ?? null, rTo?.ayah ?? null, rVerses, rPages, b.review?.grade ?? "",
+    rFrom?.surah ?? null, rFrom?.ayah ?? null, rTo?.surah ?? null, rTo?.ayah ?? null, rVerses, rPages, b.review?.grade ?? "", rFrom && b.review?.general ? 1 : 0,
     nMemFrom?.surah ?? null, nMemFrom?.ayah ?? null, nMemTo?.surah ?? null, nMemTo?.ayah ?? null,
     nRevFrom?.surah ?? null, nRevFrom?.ayah ?? null, nRevTo?.surah ?? null, nRevTo?.ayah ?? null,
     b.next?.note ?? "").run();

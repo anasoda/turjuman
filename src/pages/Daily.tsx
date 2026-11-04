@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import type { Direction } from "@shared/constants";
 import { countPages, countVerses, endAfterPages, isValidRange, mushafPageFor, nextStart, rangeDirection, type Position } from "@shared/quran";
 import { CancelSessionBar } from "../components/CancelSession";
+import { GroupReportSheet } from "../components/GroupReport";
 import { PositionPicker } from "../components/PositionPicker";
 import { Field, Icons, Sheet, useAction, useUi } from "../components/ui";
 import { api } from "../lib/api";
@@ -9,17 +10,18 @@ import { ATTENDANCE_LABELS, fmtDay, fmtPos, todayIso, type Attendance } from "..
 import { initials, useFetch, useUrlState } from "../lib/hooks";
 import { useMe } from "../lib/session";
 import type { Circle } from "../lib/types";
+import type { ReportTest } from "@shared/circle-report";
 
 interface BoardStudent { id: string; name: string; direction: Direction; lastSurah: number; lastAyah: number; monthlyPlanPages: number; monthlyReviewPlanPages: number; nextStart: Position | null; reviewNext: Position | null; reviewLast: Position | null }
 interface DailyRecord {
   id: string; studentId: string; date: string; attendance: Attendance; direction: Direction;
   fromSurah: number | null; fromAyah: number | null; toSurah: number | null; toAyah: number | null;
   verses: number; pages: number; grade: string; note: string;
-  reviewFromSurah: number | null; reviewFromAyah: number | null; reviewToSurah: number | null; reviewToAyah: number | null; reviewPages: number; reviewGrade: string; pending?: boolean;
+  reviewFromSurah: number | null; reviewFromAyah: number | null; reviewToSurah: number | null; reviewToAyah: number | null; reviewPages: number; reviewGrade: string; reviewGeneral?: number | boolean; pending?: boolean;
   nextMemorizeFromSurah: number | null; nextMemorizeFromAyah: number | null; nextMemorizeToSurah: number | null; nextMemorizeToAyah: number | null;
   nextReviewFromSurah: number | null; nextReviewFromAyah: number | null; nextReviewToSurah: number | null; nextReviewToAyah: number | null; nextNote: string;
 }
-interface Board { date: string; circleId: string | null; circleName?: string; scheduled?: boolean; monthSessions?: number | null; cancellation?: { id: string; reason: string } | null; rows: Array<{ student: BoardStudent; record: DailyRecord | null; absenceNotice: string | null }> }
+interface Board { date: string; circleId: string | null; circleName?: string; scheduled?: boolean; monthSessions?: number | null; cancellation?: { id: string; reason: string } | null; tests?: ReportTest[]; rows: Array<{ student: BoardStudent; record: DailyRecord | null; absenceNotice: string | null }> }
 
 /** التسميع اليومي: لوحة طلاب الحلقة ليوم محدد، والضغط على طالب يفتح نموذج الحضور والتسميع. */
 export function Daily() {
@@ -37,6 +39,7 @@ export function Daily() {
   const noCircle = !!circles.data && !active.length;
   const board = useFetch<Board>(path);
   const [editing, setEditing] = useState<{ student: BoardStudent; record: DailyRecord | null } | null>(null);
+  const [reporting, setReporting] = useState(false);
   const rows = board.data?.rows ?? [];
   const done = rows.filter((r) => r.record).length;
 
@@ -44,6 +47,7 @@ export function Daily() {
     <main className="page">
       <div className="page-head">
         <div><h1>التسميع اليومي</h1><p>{board.data?.circleName ? `${board.data.circleName} · ` : ""}{fmtDay(date)} · سُجّل {done} من {rows.length}</p></div>
+        {board.data?.circleId && rows.length > 0 && <button className="btn ghost small" type="button" onClick={() => setReporting(true)}>{Icons.chat}تقرير للمجموعة</button>}
       </div>
       <div className="search-row">
         <input className="input" type="date" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value || todayIso())} aria-label="التاريخ" />
@@ -91,6 +95,11 @@ export function Daily() {
         ))}
         {!board.loading && !rows.length && <div className="empty">{noCircle ? (isTeacher ? "لم تُسنَد إليك حلقة بعد." : "لا توجد حلقات فعّالة.") : "لا يوجد طلاب في هذه الحلقة."}</div>}
       </div>
+      {reporting && board.data?.circleId && (
+        <GroupReportSheet circleId={board.data.circleId} date={date} onClose={() => setReporting(false)}
+          students={rows.map((r) => ({ id: r.student.id, name: r.student.name, direction: r.student.direction }))}
+          records={rows.flatMap((r) => (r.record ? [r.record] : []))} tests={board.data.tests ?? []} />
+      )}
       {editing && <DailyForm date={date} monthSessions={board.data?.monthSessions ?? null} student={editing.student} record={editing.record} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void board.reload(); }} />}
     </main>
   );
@@ -130,6 +139,7 @@ function DailyForm({ date, monthSessions, student, record, onClose, onSaved }: {
   const [nNote, setNNote] = useState(record?.nextNote ?? "");
   const [grade, setGrade] = useState(record?.grade ?? "");
   const [rGrade, setRGrade] = useState(record?.reviewGrade ?? "");
+  const [rGeneral, setRGeneral] = useState(!!record?.reviewGeneral);
   const [note, setNote] = useState(record?.note ?? "");
 
   const attends = attendance === "present" || attendance === "late";
@@ -156,7 +166,7 @@ function DailyForm({ date, monthSessions, student, record, onClose, onSaved }: {
     const body = {
       studentId: student.id, date, attendance,
       from: attends && doHifz ? from : null, to: attends && doHifz ? to : null, grade: attends && doHifz ? grade : "",
-      review: attends && doReview ? { from: rFrom, to: rTo, grade: rGrade } : null,
+      review: attends && doReview ? { from: rFrom, to: rTo, grade: rGrade, general: rGeneral } : null,
       next: attends && (doNextMemorize || doNextReview) ? {
         memorize: doNextMemorize ? { from: nMemFrom, to: nMemTo } : null,
         review: doNextReview ? { from: nRevFrom, to: nRevTo } : null,
@@ -212,6 +222,9 @@ function DailyForm({ date, monthSessions, student, record, onClose, onSaved }: {
                     <div className="card" style={{ background: "var(--green-soft)" }}><b>{rCalc.verses} آية · {rCalc.pages} صفحة</b></div>
                   )}
                   {gradeSelect(rGrade, setRGrade)}
+                  <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <input type="checkbox" checked={rGeneral} onChange={(e) => setRGeneral(e.target.checked)} style={{ width: 18, height: 18 }} />مراجعة عامة (تجهيز لاختبار أو سرد) — تُكتب «مراجعة» فقط في تقرير المجموعة
+                  </label>
                 </>
               )}
             </section>

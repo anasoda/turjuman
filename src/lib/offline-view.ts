@@ -5,7 +5,7 @@ import { applyPendingSession, applyPendingTests, type OfflineTestRow } from "./o
 import { getCenterId } from "./center";
 import type { MeResponse, Student } from "./types";
 
-type DailyInput = { studentId: string; date: string; attendance: string; from: Position | null; to: Position | null; grade: string; review: { from: Position; to: Position; grade: string } | null; note: string };
+type DailyInput = { studentId: string; date: string; attendance: string; from: Position | null; to: Position | null; grade: string; review: { from: Position; to: Position; grade: string; general?: boolean } | null; note: string };
 type StaffInput = { userId: string; date: string; status: string; note: string };
 type ReportInput = { month: string; rows: Array<{ studentId: string; end: Position | null }> };
 type DailySource = { student_id: string; date: string; attendance: string; from_surah: number | null; from_ayah: number | null; to_surah: number | null; to_ayah: number | null; verses: number; review_from_surah: number | null; review_from_ayah: number | null; review_to_surah: number | null; review_to_ayah: number | null };
@@ -53,7 +53,7 @@ function dailyBoard<T>(data: T, date: string, items: OutboxItem[]): T {
       reviewFromSurah: review?.from.surah ?? null, reviewFromAyah: review?.from.ayah ?? null,
       reviewToSurah: review?.to.surah ?? null, reviewToAyah: review?.to.ayah ?? null,
       reviewPages: review && reviewDir ? countPages(reviewDir, review.from, review.to) : 0,
-      reviewGrade: review?.grade ?? "", pending: true
+      reviewGrade: review?.grade ?? "", reviewGeneral: review?.general ?? false, pending: true
     } };
   }) } as T;
 }
