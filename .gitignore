@@ -15,3 +15,6 @@ coverage/
 .claude/skills/*/scripts/__pycache__/
 graphify-out/
 scripts/import-teachers.sql
+
+# إعداد خادم MCP المحلي (فيه كلمة مرور)
+mcp/config.local.json
