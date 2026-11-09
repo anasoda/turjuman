@@ -8,6 +8,8 @@ import { Field, Icons, Sheet, useAction, useUi } from "../components/ui";
 import { api } from "../lib/api";
 import { ATTENDANCE_LABELS, fmtDay, fmtPos, todayIso, type Attendance } from "../lib/format";
 import { initials, useFetch, useUrlState } from "../lib/hooks";
+import { useActiveCircle } from "../lib/active-circle";
+import { CircleSwitcher } from "../components/CircleSwitcher";
 import { useMe } from "../lib/session";
 import type { Circle } from "../lib/types";
 import type { ReportTest } from "@shared/circle-report";
@@ -29,12 +31,9 @@ export function Daily() {
   const isTeacher = user.role === "teacher";
   // /api/circles محصورة بالدور أصلاً، فالمعلّم يستقبل حلقاته هو — ومنها يختار (§15.5)
   const circles = useFetch<{ circles: Circle[] }>("/api/circles");
-  const [circleId, setCircleId] = useUrlState("circle");
   const [date, setDate] = useUrlState("date", todayIso());
-  // مدير المرحلة قد يدرّس حلقة (§15.3أ): تُفتح لوحته على حلقته هو أولاً ثم أول حلقة فعّالة
-  const active = circles.data?.circles.filter((c) => c.active) ?? [];
-  const mine = active.find((c) => c.primaryTeacherId === user.id || c.assistantTeacherId === user.id);
-  const effectiveCircle = circleId || mine?.id || active[0]?.id || "";
+  // الحلقة النشطة مشتركة مع الكشف وطلابي وتُحفظ على الجهاز؛ مدير المرحلة الذي يدرّس حلقة (§15.3أ) تُفتح له حلقته أولاً
+  const { circleId: effectiveCircle, setCircleId, active } = useActiveCircle(circles.data?.circles, user.id);
   const path = effectiveCircle ? `/api/daily/board?date=${date}&circleId=${effectiveCircle}` : null;
   const noCircle = !!circles.data && !active.length;
   const board = useFetch<Board>(path);
@@ -49,13 +48,9 @@ export function Daily() {
         <div><h1>التسميع اليومي</h1><p>{board.data?.circleName ? `${board.data.circleName} · ` : ""}{fmtDay(date)} · سُجّل {done} من {rows.length}</p></div>
         {board.data?.circleId && rows.length > 0 && <button className="btn ghost small" type="button" onClick={() => setReporting(true)}>{Icons.chat}تقرير للمجموعة</button>}
       </div>
+      <CircleSwitcher circles={active} value={effectiveCircle} onChange={setCircleId} />
       <div className="search-row">
         <input className="input" type="date" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value || todayIso())} aria-label="التاريخ" />
-        {active.length > 1 && (
-          <select className="input" value={effectiveCircle} onChange={(e) => setCircleId(e.target.value)} aria-label="الحلقة">
-            {active.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        )}
       </div>
       {board.error && <div className="error-box">{board.error}</div>}
       {board.data?.circleId && <CancelSessionBar circleId={board.data.circleId} date={date} cancellation={board.data.cancellation ?? null} onChanged={board.reload} />}

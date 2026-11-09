@@ -12,6 +12,8 @@ import { api } from "../lib/api";
 import { initials, useDebounced, useFetch, useUrlPage, useUrlState, useWantsNew } from "../lib/hooks";
 import { useMe } from "../lib/session";
 import type { Circle, Student } from "../lib/types";
+import { ALL_CIRCLES, useActiveCircle } from "../lib/active-circle";
+import { CircleSwitcher } from "../components/CircleSwitcher";
 import { PhotoControls, StudentTools } from "./StudentExtras";
 import { PhotoLightbox } from "../components/PhotoLightbox";
 import { countAr, fmtDay, fmtPos, fmtPosPage, STUDENTS_AR, todayIso } from "../lib/format";
@@ -25,7 +27,7 @@ export function Students() {
   const canCreate = user.role === "admin" || user.role === "secretary" || user.role === "stage_manager";
   const [q, setQ] = useUrlState("q");
   const dq = useDebounced(q);
-  const [circleId, setCircleId] = useUrlState("circle");
+  const [urlCircleId, setUrlCircleId] = useUrlState("circle");
   const [items, setItems] = useState<Student[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useUrlPage();
@@ -36,6 +38,12 @@ export function Students() {
   const [detail, setDetail] = useState<Student | null>(null);
   const [importing, setImporting] = useState(false);
   const circles = useFetch<{ circles: Circle[] }>("/api/circles");
+  // المعلّم: الحلقة النشطة مشتركة مع التسميع والكشف مع زر «كل حلقاتي»؛ غيره يبقى فلتره في الرابط كما كان
+  const isTeacher = user.role === "teacher";
+  const shared = useActiveCircle(circles.data?.circles, user.id, true);
+  const circleId = isTeacher ? (shared.circleId === ALL_CIRCLES ? "" : shared.circleId) : urlCircleId;
+  const setCircleId = isTeacher ? shared.setCircleId : setUrlCircleId;
+  const ready = !isTeacher || !!circles.data;
 
   const load = useCallback(async (p: number, replace: boolean) => {
     setLoading(true);
@@ -55,7 +63,7 @@ export function Students() {
     }
   }, [dq, circleId]);
 
-  useEffect(() => { void load(1, true); }, [load]);
+  useEffect(() => { if (ready) void load(1, true); }, [load, ready]);
   const refresh = () => load(1, true);
 
   const bulkArchive = async () => {
@@ -74,6 +82,7 @@ export function Students() {
       <div className="page-head">
         <div><h1>{user.role === "teacher" ? "طلابي" : user.role === "stage_manager" ? "طلاب مرحلتي" : "الطلاب"}</h1><p>{countAr(total, STUDENTS_AR)}</p></div>
       </div>
+      {isTeacher && <CircleSwitcher circles={shared.active} value={shared.circleId} onChange={shared.setCircleId} allLabel="كل حلقاتي" />}
       <div className="search-row">
         <input className="input" placeholder="ابحث بالاسم أو رقم الهوية" value={q} onChange={(e) => setQ(e.target.value)} aria-label="بحث" />
         {user.role !== "teacher" && (
@@ -112,7 +121,7 @@ export function Students() {
       )}
 
       {form && circles.data ? (
-        <StudentForm student={form === "new" ? null : form} circles={circles.data.circles} onClose={() => setForm(null)} onSaved={() => { setForm(null); setDetail(null); void refresh(); }} />
+        <StudentForm student={form === "new" ? null : form} defaultCircleId={circleId || undefined} circles={circles.data.circles} onClose={() => setForm(null)} onSaved={() => { setForm(null); setDetail(null); void refresh(); }} />
       ) : importing && circles.data ? (
         <StudentImport circles={circles.data.circles} onClose={() => setImporting(false)} onDone={() => void refresh()} />
       ) : detail && circles.data ? (

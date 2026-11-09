@@ -7,6 +7,8 @@ import { Sheet, useAction, useUi } from "../components/ui";
 import { api } from "../lib/api";
 import { fmtPosPage, monthIso, todayIso } from "../lib/format";
 import { useFetch, useUrlState } from "../lib/hooks";
+import { useActiveCircle } from "../lib/active-circle";
+import { CircleSwitcher } from "../components/CircleSwitcher";
 import { downloadXlsx } from "../lib/xlsx-write";
 import { useMe } from "../lib/session";
 import type { Circle } from "../lib/types";
@@ -24,10 +26,7 @@ export function Reports() {
   const [month, setMonth] = useUrlState("month", monthIso());
   // /api/circles محصورة بالدور، فالمعلّم يستقبل حلقاته ومنها يختار (§15.5)
   const circles = useFetch<{ circles: Circle[] }>("/api/circles");
-  const [circleId, setCircleId] = useUrlState("circle");
-  const active = circles.data?.circles.filter((c) => c.active) ?? [];
-  const mine = active.find((c) => c.primaryTeacherId === user.id || c.assistantTeacherId === user.id);
-  const effective = circleId || mine?.id || active[0]?.id || "";
+  const { circleId: effective, setCircleId, active } = useActiveCircle(circles.data?.circles, user.id);
   const path = effective ? `/api/reports?month=${month}&circleId=${effective}` : null;
   const report = useFetch<Report>(path);
   const [edits, setEdits] = useState<Record<string, Position>>({});
@@ -63,13 +62,9 @@ export function Reports() {
   return (
     <main className="page">
       <div className="page-head"><div><h1>الكشف الشهري</h1><p>{data?.circleName ?? ""}</p></div></div>
+      <CircleSwitcher circles={active} value={effective} onChange={(id) => { setCircleId(id); setEdits({}); }} />
       <div className="search-row">
         <input className="input" type="month" value={month} onChange={(e) => { setMonth(e.target.value || monthIso()); setEdits({}); }} aria-label="الشهر" />
-        {active.length > 1 && (
-          <select className="input" value={effective} onChange={(e) => { setCircleId(e.target.value); setEdits({}); }} aria-label="الحلقة">
-            {active.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        )}
       </div>
       {report.error && <div className="error-box">{report.error}</div>}
       {data?.locked && <div className="card" style={{ background: "var(--gold-soft)" }}>{data.message}</div>}

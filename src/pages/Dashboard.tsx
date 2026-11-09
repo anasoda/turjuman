@@ -3,6 +3,7 @@ import { CancellationNotices } from "../components/CancellationNotices";
 import { Link, useSearchParams } from "react-router-dom";
 import { ROLE_LABELS } from "@shared/constants";
 import { useFetch } from "../lib/hooks";
+import { todayIso } from "../lib/format";
 import { useMe } from "../lib/session";
 import type { Circle, GuardianChild } from "../lib/types";
 import { StudentPortal } from "./StudentPortal";
@@ -161,18 +162,20 @@ function TeacherHome() {
   // المعلّم قد يدرّس أكثر من حلقة (§15.5)
   const mine = circles.data?.circles ?? [];
   const circle = mine[0];
+  // أكثر من حلقة فعّالة: بطاقة لكل حلقة باختصاراتها وحالة اليوم بدل سطر واحد يجمعها
+  const live = mine.filter((c) => c.active);
   return (
     <>
-      <div className="card" style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        <span className="tile" style={{ padding: 0, border: 0, boxShadow: "none", background: "none" }}><span className="ico">{Icons.circle}</span></span>
-        <div style={{ flex: 1 }}>
-          <h2>{circle ? (mine.length > 1 ? `${mine.length} حلقات` : circle.name) : "لم تُسنَد إليك حلقة بعد"}</h2>
-          {mine.length > 1
-            ? <p className="muted" style={{ margin: 0, fontSize: ".9rem" }}>{mine.map((x) => x.name).join(" · ")}</p>
-            : circle && <p className="muted" style={{ margin: 0, fontSize: ".9rem" }}>{circle.primaryTeacherName ? `الأساسي: ${circle.primaryTeacherName}` : ""}{circle.assistantTeacherName ? ` · المساعد: ${circle.assistantTeacherName}` : ""}</p>}
+      {live.length > 1 ? <CircleCards circles={live} total={students.data?.total} /> : (
+        <div className="card" style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <span className="tile" style={{ padding: 0, border: 0, boxShadow: "none", background: "none" }}><span className="ico">{Icons.circle}</span></span>
+          <div style={{ flex: 1 }}>
+            <h2>{circle ? circle.name : "لم تُسنَد إليك حلقة بعد"}</h2>
+            {circle && <p className="muted" style={{ margin: 0, fontSize: ".9rem" }}>{circle.primaryTeacherName ? `الأساسي: ${circle.primaryTeacherName}` : ""}{circle.assistantTeacherName ? ` · المساعد: ${circle.assistantTeacherName}` : ""}</p>}
+          </div>
+          <div className="stat" style={{ textAlign: "center" }}><b>{students.data?.total ?? "—"}</b><small>طلاب حلقتي</small></div>
         </div>
-        <div className="stat" style={{ textAlign: "center" }}><b>{students.data?.total ?? "—"}</b><small>{mine.length > 1 ? "طلابي" : "طلاب حلقتي"}</small></div>
-      </div>
+      )}
 
       <AttentionCard />
 
@@ -188,5 +191,39 @@ function TeacherHome() {
 
       <ScheduleCard />
     </>
+  );
+}
+
+/** بطاقات حلقات المعلّم متعدد الحلقات: كل حلقة باسمها وعدد طلابها وحالة تسجيل اليوم واختصاراتها. */
+function CircleCards({ circles, total }: { circles: Circle[]; total: number | undefined }) {
+  return (
+    <>
+      <h2 className="section-title">حلقاتي ({circles.length}){total !== undefined ? ` · ${total} طالباً` : ""}</h2>
+      <div className="list">{circles.map((c) => <CircleCard key={c.id} circle={c} />)}</div>
+    </>
+  );
+}
+
+interface TodayBoard { rows: Array<{ record: unknown | null }>; scheduled?: boolean; cancellation?: unknown | null }
+
+function CircleCard({ circle }: { circle: Circle }) {
+  const board = useFetch<TodayBoard>(`/api/daily/board?date=${todayIso()}&circleId=${circle.id}`);
+  const d = board.data;
+  const done = d ? d.rows.filter((r) => r.record).length : 0;
+  const status = !d ? "" : d.cancellation ? "حصة اليوم ملغاة" : d.scheduled === false ? "ليس يوم تسميع لهذه الحلقة" : `سُجّل اليوم ${done} من ${d.rows.length}`;
+  const complete = !!d && !d.cancellation && d.scheduled !== false && d.rows.length > 0 && done === d.rows.length;
+  return (
+    <div className="card circle-card">
+      <div className="head">
+        <b>{circle.name}</b>
+        <span className="chip">{circle.studentCount} طالباً</span>
+      </div>
+      {status && <small className="muted">{complete ? "✓ " : ""}{status}</small>}
+      <div className="actions">
+        <Link className="btn small" to={`/app/daily?circle=${circle.id}`}>التسميع</Link>
+        <Link className="btn ghost small" to={`/app/students?circle=${circle.id}`}>الطلاب</Link>
+        <Link className="btn ghost small" to={`/app/reports?circle=${circle.id}`}>الكشف</Link>
+      </div>
+    </div>
   );
 }

@@ -14,15 +14,17 @@ import type { Circle, Guardian, GuardianInput, Student } from "../lib/types";
  * الإجباري أولاً (الطالب ثم ولي أمره)، ثم قسم «بيانات المتابعة» الاختياري (يُعيَّن لاحقاً).
  * ولي الأمر: إما اختيار ولي موجود (للطالب إخوة مسجَّلون) أو إدخال ولي جديد.
  */
-export function StudentForm({ student, circles, onClose, onSaved }: { student: Student | null; circles: Circle[]; onClose: () => void; onSaved: () => void }) {
+export function StudentForm({ student, circles, defaultCircleId, onClose, onSaved }: { student: Student | null; circles: Circle[]; defaultCircleId?: string; onClose: () => void; onSaved: () => void }) {
   const { user, settings } = useMe();
   const { busy, run } = useAction();
   const teacher = user.role === "teacher";
   const editing = !!student;
   const usable = circles.filter((c) => c.active);
 
-  const [circleId, setCircleId] = useState(student?.circleId ?? "");
-  const [gender, setGender] = useState<Gender>(student?.gender ?? "male");
+  // طالب جديد من المعلّم: تُختار حلقته النشطة مسبقاً (وفئتها تحدد الجنس) بدل ترك الاختيار فارغاً
+  const preset = !student && defaultCircleId ? usable.find((c) => c.id === defaultCircleId) : undefined;
+  const [circleId, setCircleId] = useState(student?.circleId ?? preset?.id ?? "");
+  const [gender, setGender] = useState<Gender>(student?.gender ?? preset?.category ?? "male");
   const [direction, setDirection] = useState<Direction>(student?.direction ?? "descending");
   const [surah, setSurah] = useState(student?.lastSurah ?? 114);
   const [ayah, setAyah] = useState(student?.lastAyah ?? 0);

@@ -493,6 +493,12 @@ button.card:active, a.card:active { transform: scale(.985); }
 .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; scrollbar-width: none; }
 .tabs button { flex: none; border: 0; background: transparent; border-radius: 12px; padding: 6px 16px; cursor: pointer; white-space: nowrap; font-weight: 600; color: var(--muted); transition: background .15s, color .15s; }
 .tabs button[aria-pressed="true"] { background: linear-gradient(180deg, var(--green-2), var(--green)); color: var(--on-green); box-shadow: 0 4px 12px rgba(10, 107, 63, .25); }
+.circle-switch { margin-bottom: 12px; }
+.circle-switch .n { margin-inline-start: 8px; padding: 0 8px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: .75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.circle-switch button[aria-pressed="true"] .n { background: rgba(255, 255, 255, .22); color: var(--on-green); }
+.circle-select { margin-bottom: 12px; width: 100%; }
+.circle-card { display: grid; gap: 10px; }
+.circle-card .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .repeat-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
 table { border-collapse: collapse; }
 th { color: var(--muted); font-weight: 600; }
