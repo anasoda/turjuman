@@ -45,36 +45,47 @@ export function StudentPortal({ studentId }: { studentId?: string } = {}) {
   const last: Position = { surah: s.lastSurah, ayah: s.lastAyah };
   const pos = (a: number | null, b: number | null) => (a && b ? fmtPos({ surah: a, ayah: b }) : "—");
 
+  const positionCard = (
+    <div className="card">
+      <h2>{studentId ? s.name : "مسيرة الحفظ"}</h2>
+      <p className="muted" style={{ margin: 0 }}>{s.circleName ?? "بلا حلقة"} · {DIRECTION_LABELS[s.direction]}</p>
+      <dl className="kv" style={{ marginTop: 10 }}>
+        <dt>الحفظ الجديد حتى</dt><dd>{s.lastAyah ? fmtPosPage(last) : "لم يبدأ بعد"}</dd>
+        <dt>موضع المراجعة</dt><dd>{s.reviewLast ? fmtPosPage(s.reviewLast) : "لا مراجعة مسجّلة بعد"}</dd>
+        <dt>الحفظ التالي</dt><dd>{s.nextStart ? fmtPos(s.nextStart) : "أتمّ المسار"}</dd>
+      </dl>
+    </div>
+  );
+
   return (
     <>
-      <div ref={progressRef}>
-      <div className="card">
-        <h2>{studentId ? s.name : "مسيرة الحفظ"}</h2>
-        <p className="muted" style={{ margin: 0 }}>{s.circleName ?? "بلا حلقة"} · {DIRECTION_LABELS[s.direction]}</p>
-        <dl className="kv" style={{ marginTop: 10 }}>
-          <dt>الحفظ الجديد حتى</dt><dd>{s.lastAyah ? fmtPosPage(last) : "لم يبدأ بعد"}</dd>
-          <dt>موضع المراجعة</dt><dd>{s.reviewLast ? fmtPosPage(s.reviewLast) : "لا مراجعة مسجّلة بعد"}</dd>
-          <dt>الحفظ التالي</dt><dd>{s.nextStart ? fmtPos(s.nextStart) : "أتمّ المسار"}</dd>
-        </dl>
-      </div>
+      {staffView ? (
+        <>
+          <div ref={progressRef} className="list">
+            {positionCard}
+            <div className="card">
+              <h3>إنجاز هذا الشهر</h3>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: ".92rem", marginTop: 4 }}><span>الحفظ: {m.pages} من {m.planPages} صفحة</span><b>{m.percent}%</b></div>
+              <div className="progress"><i style={{ width: `${Math.min(100, m.percent)}%` }} /></div>
+              {pace && pace.status !== "early" && (
+                <small className="muted" style={{ display: "block", marginTop: 4 }}>
+                  {pace.status === "done" ? "ما شاء الله، أُنجزت خطة هذا الشهر" : pace.status === "ahead" ? `على الوتيرة المتوقعة (المتوقع حتى اليوم نحو ${pace.expectedPages} صفحة)` : `المتوقع حتى اليوم نحو ${pace.expectedPages} صفحة، والباقي يُستدرك بإذن الله`}
+                </small>
+              )}
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: ".92rem", marginTop: 10 }}><span>المراجعة: {m.reviewPages} من {m.reviewPlanPages} صفحة</span><b>{m.reviewPercent}%</b></div>
+              <div className="progress"><i style={{ width: `${Math.min(100, m.reviewPercent)}%` }} /></div>
+              <small className="muted">حضور {m.present} · غياب {m.absent} · بعذر {m.excused}{m.notMemorized > 0 && ` · مش حافظ ${m.notMemorized}`}</small>
+            </div>
+          </div>
+          <div className="actions"><button className="btn ghost small" type="button" disabled={busy} onClick={() => { if (progressRef.current) void run(() => saveAsImage(progressRef.current!, `إنجاز-${s.name}-${m.month}`), "تم حفظ صورة الإنجاز"); }}>تصدير الإنجاز كصورة</button></div>
+        </>
+      ) : (
+        <>
+          {positionCard}
+          <FollowUpCard studentId={studentId} />
+        </>
+      )}
 
-      <div className="card">
-        <h3>إنجاز هذا الشهر</h3>
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: ".92rem", marginTop: 4 }}><span>الحفظ: {m.pages} من {m.planPages} صفحة</span><b>{m.percent}%</b></div>
-        <div className="progress"><i style={{ width: `${Math.min(100, m.percent)}%` }} /></div>
-        {pace && pace.status !== "early" && (
-          <small className="muted" style={{ display: "block", marginTop: 4 }}>
-            {pace.status === "done" ? "ما شاء الله، أُنجزت خطة هذا الشهر" : pace.status === "ahead" ? `على الوتيرة المتوقعة (المتوقع حتى اليوم نحو ${pace.expectedPages} صفحة)` : `المتوقع حتى اليوم نحو ${pace.expectedPages} صفحة، والباقي يُستدرك بإذن الله`}
-          </small>
-        )}
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: ".92rem", marginTop: 10 }}><span>المراجعة: {m.reviewPages} من {m.reviewPlanPages} صفحة</span><b>{m.reviewPercent}%</b></div>
-        <div className="progress"><i style={{ width: `${Math.min(100, m.reviewPercent)}%` }} /></div>
-        <small className="muted">حضور {m.present} · غياب {m.absent} · بعذر {m.excused}{m.notMemorized > 0 && ` · مش حافظ ${m.notMemorized}`}</small>
-      </div>
-      </div>
-      <div className="actions"><button className="btn ghost small" type="button" disabled={busy} onClick={() => { if (progressRef.current) void run(() => saveAsImage(progressRef.current!, `إنجاز-${s.name}-${m.month}`), "تم حفظ صورة الإنجاز"); }}>تصدير الإنجاز كصورة</button></div>
-
-      {!staffView && <FollowUpCard studentId={studentId} />}
       {!staffView && <AbsenceReport studentId={studentId} />}
       {!staffView && <ScheduleCard studentId={studentId} />}
       {user.role === "guardian" && studentId && <AhkamCards studentId={studentId} />}
