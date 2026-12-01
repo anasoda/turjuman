@@ -29,20 +29,35 @@ export function setApiUser(id: string) {
   currentUserId = id;
 }
 
-/** طلب واحد بلا تخزين: يرمي ApiError برسالة عربية (status 0 = تعذّر الاتصال). */
+export const REQUEST_TIMEOUT_MS = 12_000;
+
+/** طلب واحد بلا تخزين: يرمي ApiError برسالة عربية (status 0 = تعذّر الاتصال أو انتهاء المهلة). */
 async function request<T>(path: string, method: string, body: unknown): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let res: Response;
+  let data: { error?: string };
   try {
     res = await fetch(path, {
       method,
       credentials: "same-origin",
       headers: body === undefined ? undefined : { "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body)
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal
     });
-  } catch {
+    if (controller.signal.aborted) {
+      throw new ApiError("تعذّر الاتصال بالخادم، تحقق من الإنترنت", 0);
+    }
+    data = (await res.json().catch(() => {
+      if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+      return {};
+    })) as { error?: string };
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
     throw new ApiError("تعذّر الاتصال بالخادم، تحقق من الإنترنت", 0);
+  } finally {
+    clearTimeout(timer);
   }
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith("/api/auth/login") && !path.startsWith("/api/auth/change-password")) {
       await cacheClear();
@@ -194,8 +209,16 @@ export async function syncOfflineData(role: string, date = todayIso()): Promise<
     for (const test of tests) if (test.kind === "official" && test.status === "approved" && test.sessionId) add(`/api/tests/${test.id}/session`);
   } else if (role === "guardian") {
     const children = await onlineGet<{ children: Array<{ id: string }> }>("/api/guardians/children");
-    add("/api/guardians/children", "/api/portal/summary");
-    for (const child of children.children) add(`/api/portal/summary?studentId=${child.id}`, `/api/absences/mine?studentId=${child.id}`, `/api/schedule?studentId=${child.id}`);
+    add("/api/guardians/children", "/api/portal/summary", "/api/cancellations/mine");
+    for (const child of children.children) {
+      add(
+        `/api/portal/summary?studentId=${child.id}`,
+        `/api/portal/card?period=week&studentId=${child.id}`,
+        `/api/portal/card?period=month&studentId=${child.id}`,
+        `/api/absences/mine?studentId=${child.id}`,
+        `/api/schedule?studentId=${child.id}`
+      );
+    }
   }
   if (role === "admin" || role === "secretary") add("/api/staff", "/api/guardians", "/api/guardians/orphans", "/api/stats/overview?months=6", "/api/stats/students", "/api/stats/teachers", "/api/students?archived=1&pageSize=30&page=1");
   if (role === "teacher") add("/api/guardians");
@@ -231,9 +254,25 @@ export async function syncOfflineData(role: string, date = todayIso()): Promise<
 
 /* ---------------- تشغيل المزامنة ---------------- */
 async function sendItem(item: OutboxItem): Promise<{ status: number; error?: string }> {
-  const res = await fetch(item.path, { method: item.method, credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(item.body) });
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
-  return { status: res.status, error: data.error };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(item.path, {
+      method: item.method,
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(item.body),
+      signal: controller.signal
+    });
+    if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+    const data = (await res.json().catch(() => {
+      if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+      return {};
+    })) as { error?: string };
+    return { status: res.status, error: data.error };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export const flushNow = async (): Promise<void> => {

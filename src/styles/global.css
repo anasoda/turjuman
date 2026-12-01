@@ -102,8 +102,9 @@ h1 { font-size: 1.4rem; } h2 { font-size: 1.12rem; } h3 { font-size: 1rem; }
 .brand small { display: block; opacity: .85; font-size: .72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar-actions { display: flex; align-items: center; gap: 10px; margin-inline-start: auto; flex: none; }
 .sync-pill { font-size: .72rem; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .25); color: #fff; background: rgba(255, 255, 255, .12); white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-.sync-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #6ee7a8; box-shadow: 0 0 8px #6ee7a8; }
+.sync-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #6ee7a8; box-shadow: 0 0 8px #6ee7a8; flex: none; }
 .sync-pill.warn::before { background: var(--gold-2); box-shadow: 0 0 8px var(--gold-2); }
+.sync-pill-count { display: none; font-variant-numeric: tabular-nums; line-height: 1; }
 .bell { position: relative; color: #fff; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .2); text-decoration: none; }
 .bell b { position: absolute; top: -5px; inset-inline-start: -5px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--gold-2); color: #3a2900; font-size: .7rem; line-height: 19px; text-align: center; box-shadow: 0 0 0 2px var(--green); }
 
@@ -114,8 +115,11 @@ h1 { font-size: 1.4rem; } h2 { font-size: 1.12rem; } h3 { font-size: 1rem; }
   .topbar .brand b { font-size: 1.3rem; line-height: 1.2; white-space: normal; overflow: visible; text-overflow: clip; }
   .topbar .brand small { font-size: .65rem; }
   .topbar-actions { gap: 4px; }
-  .topbar .sync-pill { position: relative; justify-content: center; width: 30px; height: 30px; padding: 0; font-size: 0; gap: 0; }
-  .topbar .sync-pill::before { position: absolute; inset: 50% auto auto 50%; flex: none; transform: translate(-50%, -50%); }
+  .topbar .sync-pill { position: relative; justify-content: center; width: 30px; height: 30px; padding: 0; gap: 0; }
+  .topbar .sync-pill-label { display: none; }
+  .topbar .sync-pill:not(.has-count)::before { position: absolute; inset: 50% auto auto 50%; flex: none; transform: translate(-50%, -50%); }
+  .topbar .sync-pill.has-count { width: auto; min-width: 34px; padding: 0 8px; gap: 5px; background: rgba(232, 185, 63, .22); border-color: var(--gold-2); }
+  .topbar .sync-pill-count { display: inline; font-size: .75rem; font-weight: 700; }
 }
 @media (max-width: 420px) {
   .topbar { padding-inline: 10px; }

@@ -54,10 +54,12 @@ function SyncPill() {
     s.failures.forEach((f) => toast(`تعذّر إرسال سجل محفوظ: ${f}`, "err"));
     clearFailures();
   }, [s.failures, toast]);
+  const count = s.pending + s.rejected;
   const label = s.syncing ? "جارٍ المزامنة…" : s.rejected ? `${s.rejected} يحتاج مراجعة · ${s.pending} معلّق` : !s.online ? (s.pending ? `دون إنترنت · ${s.pending} معلّق` : "دون إنترنت") : s.pending ? `${s.pending} بانتظار الإرسال` : "متصل";
   return (
-    <button type="button" className={`sync-pill ${!s.online || s.pending || s.rejected ? "warn" : ""}`} onClick={() => void flushNow()} aria-label={label} title={s.rejected ? `${label} · راجع السجلات من صفحة المزيد` : s.servedFromCache ? `تُعرض آخر بيانات محفوظة على الجهاز · ${label}` : `${label} · اضغط لإرسال ما هو معلّق`}>
-      {label}
+    <button type="button" className={`sync-pill ${!s.online || s.pending || s.rejected ? "warn" : ""}${count > 0 ? " has-count" : ""}`} onClick={() => void flushNow()} aria-label={label} title={s.rejected ? `${label} · راجع السجلات من صفحة المزيد` : s.servedFromCache ? `تُعرض آخر بيانات محفوظة على الجهاز · ${label}` : `${label} · اضغط لإرسال ما هو معلّق`}>
+      <span className="sync-pill-label">{label}</span>
+      {count > 0 && <b className="sync-pill-count" aria-hidden="true">{count > 99 ? "99+" : count}</b>}
     </button>
   );
 }
