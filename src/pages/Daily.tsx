@@ -39,8 +39,21 @@ export function Daily() {
   const board = useFetch<Board>(path);
   const [editing, setEditing] = useState<{ student: BoardStudent; record: DailyRecord | null } | null>(null);
   const [reporting, setReporting] = useState(false);
+  const [onlyUnrecorded, setOnlyUnrecorded] = useState(false);
   const rows = board.data?.rows ?? [];
   const done = rows.filter((r) => r.record).length;
+  const pendingCount = rows.length - done;
+  const visibleRows = onlyUnrecorded ? rows.filter((r) => !r.record) : rows;
+  const nextRow = useMemo(() => {
+    if (!editing) return null;
+    const idx = rows.findIndex((r) => r.student.id === editing.student.id);
+    if (idx < 0) return null;
+    const canOpen = (r: { record: DailyRecord | null }) => !board.data?.cancellation || !!r.record;
+    const after = rows.slice(idx + 1).filter(canOpen);
+    const before = rows.slice(0, idx).filter(canOpen);
+    const candidates = [...after, ...before];
+    return candidates.find((r) => !r.record) ?? (onlyUnrecorded ? null : after[0] ?? null);
+  }, [editing, rows, board.data?.cancellation, onlyUnrecorded]);
 
   return (
     <main className="page">
@@ -49,8 +62,18 @@ export function Daily() {
         {board.data?.circleId && rows.length > 0 && <button className="btn ghost small" type="button" onClick={() => setReporting(true)}>{Icons.chat}تقرير للمجموعة</button>}
       </div>
       <CircleSwitcher circles={active} value={effectiveCircle} onChange={setCircleId} />
-      <div className="search-row">
+      <div className="search-row" style={{ flexWrap: "wrap" }}>
         <input className="input" type="date" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value || todayIso())} aria-label="التاريخ" />
+        {rows.length > 0 && (
+          <button
+            type="button"
+            className={`btn small ${onlyUnrecorded ? "" : "ghost"}`}
+            aria-pressed={onlyUnrecorded}
+            onClick={() => setOnlyUnrecorded((v) => !v)}
+          >
+            لم يُسجَّل بعد ({pendingCount})
+          </button>
+        )}
       </div>
       {board.error && <div className="error-box">{board.error}</div>}
       {board.data?.circleId && <CancelSessionBar circleId={board.data.circleId} date={date} cancellation={board.data.cancellation ?? null} onChanged={board.reload} />}
@@ -58,7 +81,7 @@ export function Daily() {
         <div className="notice-box" style={{ marginBottom: 12 }}>تنبيه: هذا اليوم ليس من جدول الحلقة. يمكنك التسجيل إن كانت حصة تعويضية أو إضافية.</div>
       )}
       <div className="list">
-        {rows.map(({ student, record, absenceNotice }) => (
+        {visibleRows.map(({ student, record, absenceNotice }) => (
           <button key={student.id} type="button" className="card row-card" disabled={!!board.data?.cancellation && !record} onClick={() => setEditing({ student, record })}>
             <span className="avatar">{initials(student.name)}</span>
             <span className="grow">
@@ -88,19 +111,42 @@ export function Daily() {
             <span className={`chip ${record ? (record.attendance === "absent" ? "off" : record.attendance === "present" ? "" : "gold") : "gold"}`}>{record ? ATTENDANCE_LABELS[record.attendance] : "لم يُسجَّل"}</span>
           </button>
         ))}
-        {!board.loading && !rows.length && <div className="empty">{noCircle ? (isTeacher ? "لم تُسنَد إليك حلقة بعد." : "لا توجد حلقات فعّالة.") : "لا يوجد طلاب في هذه الحلقة."}</div>}
+        {!board.loading && !visibleRows.length && (
+          <div className="empty">
+            {onlyUnrecorded && rows.length > 0
+              ? "تم تسجيل جميع طلاب الحلقة لهذا اليوم."
+              : noCircle
+                ? (isTeacher ? "لم تُسنَد إليك حلقة بعد." : "لا توجد حلقات فعّالة.")
+                : "لا يوجد طلاب في هذه الحلقة."}
+          </div>
+        )}
       </div>
       {reporting && board.data?.circleId && (
         <GroupReportSheet circleId={board.data.circleId} date={date} onClose={() => setReporting(false)}
           students={rows.map((r) => ({ id: r.student.id, name: r.student.name, direction: r.student.direction }))}
           records={rows.flatMap((r) => (r.record ? [r.record] : []))} tests={board.data.tests ?? []} />
       )}
-      {editing && <DailyForm date={date} monthSessions={board.data?.monthSessions ?? null} student={editing.student} record={editing.record} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void board.reload(); }} />}
+      {editing && (
+        <DailyForm
+          key={`${editing.student.id}:${date}`}
+          date={date}
+          monthSessions={board.data?.monthSessions ?? null}
+          student={editing.student}
+          record={editing.record}
+          hasNext={!!nextRow}
+          onClose={() => setEditing(null)}
+          onSaved={(advance) => {
+            if (advance && nextRow) setEditing({ student: nextRow.student, record: nextRow.record });
+            else setEditing(null);
+            void board.reload();
+          }}
+        />
+      )}
     </main>
   );
 }
 
-function DailyForm({ date, monthSessions, student, record, onClose, onSaved }: { date: string; monthSessions: number | null; student: BoardStudent; record: DailyRecord | null; onClose: () => void; onSaved: () => void }) {
+function DailyForm({ date, monthSessions, student, record, hasNext, onClose, onSaved }: { date: string; monthSessions: number | null; student: BoardStudent; record: DailyRecord | null; hasNext: boolean; onClose: () => void; onSaved: (advance: boolean) => void }) {
   const { settings } = useMe();
   const { busy, run } = useAction();
   const { confirm } = useUi();
@@ -156,8 +202,7 @@ function DailyForm({ date, monthSessions, student, record, onClose, onSaved }: {
   const calc = useMemo(() => (attends && doHifz && hifzValid ? { verses: countVerses(dir, from, to), pages: countPages(dir, from, to) } : null), [attends, doHifz, hifzValid, dir, from, to]);
   const rCalc = useMemo(() => (attends && doReview && rDir ? { verses: countVerses(rDir, rFrom, rTo), pages: countPages(rDir, rFrom, rTo) } : null), [attends, doReview, rDir, rFrom, rTo]);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const save = async (advance: boolean) => {
     const body = {
       studentId: student.id, date, attendance,
       from: attends && doHifz ? from : null, to: attends && doHifz ? to : null, grade: attends && doHifz ? grade : "",
@@ -169,11 +214,15 @@ function DailyForm({ date, monthSessions, student, record, onClose, onSaved }: {
       } : null,
       note
     };
-    if (await run(() => api("/api/daily", { method: "POST", body }), "تم حفظ السجل")) onSaved();
+    if (await run(() => api("/api/daily", { method: "POST", body }), "تم حفظ السجل")) onSaved(advance);
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void save(false);
   };
   const remove = async () => {
     if (!record || !(await confirm({ title: "حذف سجل اليوم؟", confirmLabel: "حذف", danger: true }))) return;
-    if (await confirm({ title: "تأكيد الحذف", message: "هل أنت متأكد؟ لا يمكن التراجع.", confirmLabel: "حذف", danger: true }) && await run(() => api(`/api/daily/${record.id}`, { method: "DELETE" }), "حذف")) onSaved();
+    if (await confirm({ title: "تأكيد الحذف", message: "هل أنت متأكد؟ لا يمكن التراجع.", confirmLabel: "حذف", danger: true }) && await run(() => api(`/api/daily/${record.id}`, { method: "DELETE" }), "حذف")) onSaved(false);
   };
   const gradeSelect = (value: string, set: (v: string) => void) => (
     <Field label="التقييم">
@@ -279,7 +328,12 @@ function DailyForm({ date, monthSessions, student, record, onClose, onSaved }: {
           <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
         </Field>
         <div className="actions sticky-save">
-          <button className="btn" disabled={busy || !valid || !noteOk}>{record ? "حفظ التعديل" : "حفظ"}</button>
+          <button className="btn" type="submit" disabled={busy || !valid || !noteOk}>{record ? "حفظ التعديل" : "حفظ"}</button>
+          {hasNext && (
+            <button className="btn gold" type="button" disabled={busy || !valid || !noteOk} onClick={() => void save(true)}>
+              حفظ والتالي
+            </button>
+          )}
           {record && !record.pending && <button className="btn ghost danger" type="button" onClick={() => void remove()}>حذف السجل</button>}
         </div>
       </form>

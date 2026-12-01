@@ -232,7 +232,6 @@ function TeacherHome() {
       <h2 className="section-title">اختصارات</h2>
       <div className="tiles">
         <Tile to="/app/daily" icon={Icons.check} title="التسميع اليومي" sub="سجّل حضور وتسميع اليوم" color="primary" />
-        <Tile to="/app/students?new=1" icon={Icons.userPlus} title="إضافة طالب" sub="إلى إحدى حلقاتي" />
         <Tile to="/app/sard" icon={Icons.mic} title="السرد" sub="تسجيل سرد جديد" color="amber" />
         <Tile to="/app/tests" icon={Icons.award} title="الاختبارات" sub="تجريبي أو اقتراح رسمي" color="plum" />
         <Tile to="/app/reports" icon={Icons.clipboard} title="الكشف الشهري" sub="إنجاز حلقاتي" color="sky" />

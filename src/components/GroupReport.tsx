@@ -38,6 +38,9 @@ export function GroupReportSheet({ circleId, date, students, records, tests, onC
     toast("نُسخ التقرير");
   };
 
+  const isLoading = kind !== "daily" && summary.loading;
+  const disabled = isLoading || !text.trim();
+
   return (
     <Sheet title="تقرير للمجموعة" onClose={onClose}>
       <div className="form-grid">
@@ -54,11 +57,15 @@ export function GroupReportSheet({ circleId, date, students, records, tests, onC
           <input type="checkbox" checked={withDua} onChange={(e) => setWithDua(e.target.checked)} style={{ width: 18, height: 18 }} />إضافة الدعاء في آخر التقرير
         </label>
         <Field label="نص التقرير (يمكن تعديله قبل الإرسال)">
-          <textarea ref={area} value={summary.loading && kind !== "daily" ? "جارٍ التحميل…" : text} onChange={(e) => setText(e.target.value)} rows={14} style={{ direction: "rtl" }} />
+          <textarea ref={area} value={isLoading ? "جارٍ التحميل…" : text} disabled={isLoading} onChange={(e) => setText(e.target.value)} rows={14} style={{ direction: "rtl" }} />
         </Field>
         <div className="actions">
-          <button className="btn" type="button" disabled={!text} onClick={() => void copy()}>{Icons.clipboard}نسخ</button>
-          <a className="btn ghost" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">{Icons.chat}فتح في واتساب</a>
+          <button className="btn" type="button" disabled={disabled} onClick={() => void copy()}>{Icons.clipboard}نسخ</button>
+          {disabled ? (
+            <button className="btn ghost" type="button" disabled>{Icons.chat}فتح في واتساب</button>
+          ) : (
+            <a className="btn ghost" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">{Icons.chat}فتح في واتساب</a>
+          )}
         </div>
       </div>
     </Sheet>

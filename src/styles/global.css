@@ -408,7 +408,7 @@ button.card:active, a.card:active { transform: scale(.985); }
 .prayer-grid > div.past { opacity: .5; }
 .prayer-grid > div.now { background: linear-gradient(180deg, var(--gold-2), var(--gold)); color: #3a2900; border-color: transparent; box-shadow: 0 6px 16px rgba(201, 146, 15, .4); }
 .prayer-grid > div.now .pg-label { color: #5a4100; font-weight: 700; }
-\.prayer-foot { margin-top: 5px; text-align: center; font-size: .8rem; color: rgba(255, 255, 255, .72); }
+.prayer-foot { margin-top: 5px; text-align: center; font-size: .8rem; color: rgba(255, 255, 255, .72); }
 .prayer-foot b { color: #ffe8a8; font-variant-numeric: tabular-nums; }
 @media (min-width: 560px) {
   .prayer-card { padding: 12px 14px 10px; }

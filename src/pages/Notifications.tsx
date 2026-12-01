@@ -7,7 +7,17 @@ import type { AppNotification } from "../lib/types";
 export const NOTIFICATIONS_EVENT = "tq-notifications";
 
 const KIND_LABELS: Record<string, string> = {
-  announcement: "إعلان", absence: "غياب", absence_notice: "إبلاغ غياب", test_approved: "اختبار", test_result: "نتيجة اختبار", report: "كشف شهري"
+  announcement: "إعلان",
+  absence: "غياب",
+  absence_notice: "إبلاغ غياب",
+  assignment: "مطلوب قادم",
+  ajkam_note: "ملاحظة أحكام",
+  session_cancelled: "إلغاء حصة",
+  session_restored: "عودة حصة",
+  record_reminder: "تذكير تسميع",
+  test_approved: "اختبار",
+  test_result: "نتيجة اختبار",
+  report: "كشف شهري",
 };
 
 /** مركز الإشعارات: الغياب، إعلانات الإدارة، الاختبارات، الكشف الشهري. */
