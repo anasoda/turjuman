@@ -55,3 +55,11 @@ Before deploying: `npx wrangler whoami` must be zaid.mosque@gmail.com. Integrati
 ## Work habits
 - Build in small, runnable stages, test them for real (tests + running the UI) before declaring something done.
 - When a requirement is ambiguous, check `docs/requirements.md` first, then ask the owner one clear question.
+
+## قواعد تقنية ومعمارية إضافية (من فرز الذاكرة)
+- **الحضور اليومي (`daily_records.attendance`):** 5 قيم معتمدة (`present`, `absent`, `excused`, `late`, `not_memorized`)؛ `excused` و`late` يتطلبان ملاحظة (≥2 حرف)، و`present`/`late` فقط يأخذان نطاق تسميع. `not_memorized` يُحتسب كحضور في الإحصاءات دون احتساب صفحات.
+- **مديرو المرحلة (`stage_manager`):** يُخزَّنون في `users.role = 'teacher'` ويُشتق الدور في `loadAuth`/`/api/staff`؛ أي فلتر معلمين في الواجهة يجب أن يشمل `teacher` و`stage_manager` معاً.
+- **إعدادات المركز (`PUT /api/settings`):** اجعل أي مفتاح جديد `.optional()` في zod وتجاهل `undefined` عند التحديث حتى لا يعيد عميل PWA قديم ضبط الإعدادات.
+- **مسار المراجعة (`review_track`):** منفذ محلياً في هجرة `0011_review_track.sql`؛ تصدير التقارير بـ`xlsx-write.ts` (ضع `rightToLeft` على `sheetView` لا `workbookView`)، وتصدير الصور بـ`html-to-image` (اختبره بـheadless Chrome عبر CDP لأن نافذة المتصفح المدمجة تُوقف `requestAnimationFrame`).
+- **النوافذ المنبثقة داخل `Link`:** أي `Sheet` يُفتح من صف محاط بـ`<Link>` يجب نقله عبر `createPortal(..., document.body)` مع `e.preventDefault(); e.stopPropagation()`.
+- **الاختبارات (`smoke-*.mjs`):** لا تعتمد على ترتيب الحلقات بالاسم (`ORDER BY name` باللغة العربية)؛ استعلم عن حلقة المستخدم بدوره مباشرة.

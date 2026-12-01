@@ -63,3 +63,9 @@ npm run deploy             # builds itself; apply migrations before it: wrangler
 - Summarize the output of long commands (`wrangler dev`, `npm test`, `smoke-*.mjs`) instead of pasting it in full; show only the decisive line.
 - Record non-obvious architectural facts straight from the code (a decision and why) via `wiki_write` if available, as a supplement to `progress.md`, not a replacement for it.
 - Delete any temporary debug scripts from the project root after use (such as `fix*.cjs` files) so they aren't mistakenly read later while exploring the code.
+
+## مصائد التشغيل والنشر على Windows (من فرز الذاكرة)
+- **النصوص العربية في Bash:** تجنب heredocs المحتوية على عربية؛ اكتب سكربتات التصحيح بملف مؤقت وشغّله بمساره الكامل ثم احذفه.
+- **`graphify`:** احذف أي ملفات مولدة تلقائياً في `graphify-out/memory/*.md` قبل تشغيل `graphify --update`.
+- **المعاينة المحلية (`wrangler dev`):** استخدم `npm run test:api:fresh` للدورة النظيفة؛ إذا علق المنفذ `8787` أو SQLite، أنهِ عمليات `node`/`workerd` المرتبطة بـ`wrangler` وانتظر ~8 ثوانٍ. تذكر أن `VITE_CENTER_ID` يُدمج وقت البناء (`--mode development` للمحلي، و`npm run build` قبل النشر).
+- **النشر والإنتاج:** تحقق من `npx wrangler whoami` (`zaid.mosque@gmail.com`)، ثم `d1 migrations list --remote`، ثم `d1 migrations apply --remote` قبل `npm run deploy`. لا تقرأ أو تعدل D1 الإنتاجي دون إذن صريح؛ وفي PowerShell مرّر استعلامات العربية بسطر واحد دون أسطر متعددة.
