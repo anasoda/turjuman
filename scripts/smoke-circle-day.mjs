@@ -92,4 +92,57 @@ const foreign = await view(dayA, otherCenter);
 assert.equal(foreign.status, 200);
 assert.ok(!foreign.data.circles.some((c) => c.id === fajr.id));
 assert.equal((await call("/api/circle-day/remind", "POST", { circleId: fajr.id, date: dayA }, otherCenter)).status, 404);
-console.log("✓ متابعة الحلقات في يوم وتنبيه المحفّظ: الأرقام والصلاحيات والنطاق والتكرار والعزل");
+
+// === إنجازات الشهر (/api/circle-day/monthly) ===
+const month = today.slice(0, 7);
+const nextMonth = (() => {
+  const y = Number(month.slice(0, 4));
+  const m = Number(month.slice(5, 7));
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+})();
+const monthly = (m = month, cookie = admin) => call(`/api/circle-day/monthly?month=${m}`, "GET", undefined, cookie);
+
+// تسجيل بيد المحفّظ (teacher1) في حلقة الفجر للتحقق من فصل المحفّظ عن الإدارة
+if (dayB.startsWith(month)) {
+  const tRec = await call("/api/daily", "POST", { studentId: created.data.id, date: dayB, attendance: "present", from: { surah: 113, ayah: 1 }, to: { surah: 113, ayah: 5 }, grade: "", review: null, next: null, note: "" }, teacher1);
+  assert.equal(tRec.status, 201, JSON.stringify(tRec.data));
+} else {
+  const s2 = await call("/api/students", "POST", {
+    nationalId: String(Math.floor(100000000 + Math.random() * 900000000)), name: "طالب تجربة إنجازات الشهر",
+    birth: "2013-02-03", gender: "male", circleId: fajr.id, guardianId, direction: "descending", lastSurah: 114, lastAyah: 0
+  }, admin);
+  assert.equal(s2.status, 201, JSON.stringify(s2.data));
+  const tRec = await call("/api/daily", "POST", { studentId: s2.data.id, date: today, attendance: "present", from: { surah: 113, ayah: 1 }, to: { surah: 113, ayah: 5 }, grade: "", review: null, next: null, note: "" }, teacher1);
+  assert.equal(tRec.status, 201, JSON.stringify(tRec.data));
+}
+
+const mRes = await monthly(month, admin);
+assert.equal(mRes.status, 200, JSON.stringify(mRes.data));
+assert.equal(mRes.data.month, month);
+const fajrMonth = mRes.data.circles.find((c) => c.id === fajr.id);
+assert.ok(fajrMonth, "حلقة الفجر في إنجازات الشهر");
+assert.ok(fajrMonth.teacherRecords >= 1 && fajrMonth.teacherSessions >= 1, `سجلات المحفّظ: ${JSON.stringify(fajrMonth)}`);
+if (dayA.startsWith(month)) {
+  assert.ok(fajrMonth.adminRecords >= 1, `سجلات الإدارة: ${JSON.stringify(fajrMonth)}`);
+  if (dayB.startsWith(month)) assert.ok(fajrMonth.adminOnlySessions >= 1, `حصص الإدارة: ${JSON.stringify(fajrMonth)}`);
+}
+assert.ok(fajrMonth.hifzPages >= 1 && mRes.data.totals.hifzPages >= fajrMonth.hifzPages);
+assert.ok(fajrMonth.lastTeacherDate !== null);
+
+// الصلاحيات والتحقق والشهر المستقبلي
+assert.equal((await monthly(nextMonth, admin)).status, 400, "رفض الشهر المستقبلي");
+assert.equal((await monthly("غلط", admin)).status, 400, "رفض شهر غير صالح");
+assert.equal((await monthly(month, teacher1)).status, 403, "ممنوع على المحفّظ");
+assert.equal((await call(`/api/circle-day/monthly?month=${month}`)).status, 401, "ممنوع بلا جلسة");
+
+// نطاق مدير المرحلة وعزل المراكز في إنجازات الشهر
+const mStage = await monthly(month, stage);
+assert.equal(mStage.status, 200, JSON.stringify(mStage.data));
+const stageIds = mStage.data.circles.map((c) => c.id);
+assert.ok(stageIds.includes(fajr.id) && !stageIds.includes(noor.id), "نطاق مدير المرحلة في الشهري");
+
+const mForeign = await monthly(month, otherCenter);
+assert.equal(mForeign.status, 200);
+assert.ok(!mForeign.data.circles.some((c) => c.id === fajr.id), "عزل المراكز في الشهري");
+
+console.log("✓ متابعة الحلقات (يومي وشهري) وتنبيه المحفّظ: الأرقام وفصل المحفّظ/الإدارة والصلاحيات والنطاق والتكرار والعزل");

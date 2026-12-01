@@ -624,3 +624,29 @@ table.grid tr.bad td { color: var(--rose, #c0392b); }
 }
 .push-card-close:hover { background: var(--gold-soft); color: var(--ink); }
 .push-card .btn { justify-self: start; }
+
+/* ---------- متابعة الحلقات: إنجازات الشهر ---------- */
+.cm-wrap { display: grid; gap: 14px; min-width: 0; }
+.cm-controls { display: grid; gap: 10px; min-width: 0; }
+.cm-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.cm-sort { max-width: 100%; }
+.cm-sort button { padding: 6px 12px; font-size: .86rem; }
+.cm-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; min-width: 0; }
+.cm-card { display: grid; gap: 8px; min-width: 0; }
+.cm-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.cm-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cm-meta { overflow-wrap: anywhere; }
+.cm-commit { display: grid; gap: 4px; min-width: 0; }
+.cm-commit .progress { margin: 2px 0; }
+.cm-row-between { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: .88rem; flex-wrap: wrap; }
+.cm-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.cm-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cm-metric { display: grid; gap: 2px; min-width: 0; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: color-mix(in srgb, var(--green-soft) 40%, var(--panel)); }
+.cm-metric > span { font-size: .78rem; }
+.cm-metric > b { font-size: 1rem; color: var(--green); font-variant-numeric: tabular-nums; }
+.cm-metric > small { font-size: .76rem; line-height: 1.45; overflow-wrap: anywhere; }
+.cm-line { font-size: .84rem; overflow-wrap: anywhere; }
+.cm-line b { color: var(--ink); font-variant-numeric: tabular-nums; }
+@media (max-width: 380px) {
+  .cm-metrics { grid-template-columns: minmax(0, 1fr); }
+}
