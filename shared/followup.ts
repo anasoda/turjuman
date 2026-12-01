@@ -35,6 +35,28 @@ export type FollowUpReason =
   | { kind: "noRecite"; days: number; never: boolean }
   | { kind: "planLag"; lagPct: number; expectedPages: number; pages: number; planPages: number };
 
+export type FollowUpReasonKind = FollowUpReason["kind"];
+
+export const FOLLOW_UP_REASON_KINDS: readonly FollowUpReasonKind[] = ["absence", "noRecite", "planLag"];
+
+export function isFollowUpReasonKind(value: string): value is FollowUpReasonKind {
+  return (FOLLOW_UP_REASON_KINDS as readonly string[]).includes(value);
+}
+
+/** تصفية قائمة «طلاب يحتاجون متابعة» حسب الحلقة والسبب؛ قيم السبب غير المعروفة تُتجاهل. */
+export function filterFollowUpStudents<T extends { circleId: string; reasons: readonly FollowUpReason[] }>(
+  students: readonly T[],
+  filter: { circleId?: string; reason?: string }
+): T[] {
+  const circleId = filter.circleId?.trim() || "";
+  const reason = filter.reason?.trim() || "";
+  return students.filter((s) => {
+    if (circleId && s.circleId !== circleId) return false;
+    if (reason && isFollowUpReasonKind(reason) && !s.reasons.some((r) => r.kind === reason)) return false;
+    return true;
+  });
+}
+
 const DAY = 86_400_000;
 const utc = (iso: string) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
 

@@ -11,7 +11,7 @@ import { DATE_RE, MONTH_RE, monthOf, todayHebron } from "../lib/dates";
 import { followUpReasons } from "../../shared/followup";
 import { audit, fail, loadSettings, parseBody } from "../lib/util";
 import { buildReportRows } from "./reports";
-import { isHafiz, withParts } from "../lib/parts";
+import { isHafiz, partsOf, withParts } from "../lib/parts";
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -327,10 +327,17 @@ statsRoutes.get("/follow-up", requireAuth("admin", "secretary", "teacher", "stag
   const scope = studentScope(c);
   const { results: students } = await c.env.DB.prepare(
     `SELECT s.id, s.name, s.direction, s.last_surah AS lastSurah, s.last_ayah AS lastAyah, s.monthly_plan_pages AS monthlyPlanPages,
-            s.joined_at AS joinedAt, ci.id AS circleId, ci.name AS circleName
-       FROM students s JOIN circles ci ON ci.id = s.circle_id
+            s.joined_at AS joinedAt, ci.id AS circleId, ci.name AS circleName,
+            g.name AS guardianName, g.wa_cc AS guardianWaCc, g.wa_national AS guardianWaNational, g.call_phone AS guardianCallPhone
+       FROM students s
+       JOIN circles ci ON ci.id = s.circle_id
+       LEFT JOIN guardians g ON g.id = s.guardian_id AND g.center_id = s.center_id
       WHERE s.center_id = ? AND s.archived_at IS NULL${scope.sql} ORDER BY s.name`
-  ).bind(auth.centerId, ...scope.binds).all<{ id: string; name: string; direction: "descending" | "ascending"; lastSurah: number; lastAyah: number; monthlyPlanPages: number; joinedAt: string | null; circleId: string; circleName: string }>();
+  ).bind(auth.centerId, ...scope.binds).all<{
+    id: string; name: string; direction: "descending" | "ascending"; lastSurah: number; lastAyah: number;
+    monthlyPlanPages: number; joinedAt: string | null; circleId: string; circleName: string;
+    guardianName: string | null; guardianWaCc: string | null; guardianWaNational: string | null; guardianCallPhone: string | null;
+  }>();
   const rows = await buildReportRows(c.env.DB, auth.centerId, month, students);
   const rowBy = new Map(rows.map((r) => [r.studentId, r]));
   const lastRecite = new Map<string, string>();
@@ -351,7 +358,24 @@ statsRoutes.get("/follow-up", requireAuth("admin", "secretary", "teacher", "stag
         absences: r?.absent ?? 0, lastReciteDate: lastRecite.get(s.id) ?? null, joinedAt: s.joinedAt,
         planPages: r?.planPages ?? 0, pages: r?.pages ?? 0, today, lastCancelledDate: lastCancelled.get(s.circleId) ?? null
       }, thresholds);
-      return { id: s.id, name: s.name, circleId: s.circleId, circleName: s.circleName, lastReciteDate: lastRecite.get(s.id) ?? null, reasons };
+      return {
+        id: s.id,
+        name: s.name,
+        circleId: s.circleId,
+        circleName: s.circleName,
+        lastSurah: s.lastSurah,
+        lastAyah: s.lastAyah,
+        memorizedParts: partsOf(s),
+        planPages: r?.planPages ?? 0,
+        lastReciteDate: lastRecite.get(s.id) ?? null,
+        guardian: s.guardianName ? {
+          name: s.guardianName,
+          waCc: s.guardianWaCc || "970",
+          waNational: s.guardianWaNational || "",
+          callPhone: s.guardianCallPhone || ""
+        } : null,
+        reasons
+      };
     })
     .filter((s) => s.reasons.length)
     .sort((a, b) => b.reasons.length - a.reasons.length || a.name.localeCompare(b.name, "ar"));

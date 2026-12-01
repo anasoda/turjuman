@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysBetween, followUpReasons, PLAN_LAG_MIN_DAY, type FollowUpInput } from "../../shared/followup";
+import { daysBetween, filterFollowUpStudents, followUpReasons, isFollowUpReasonKind, PLAN_LAG_MIN_DAY, type FollowUpInput, type FollowUpReason } from "../../shared/followup";
 
 const TH = { absenceCount: 3, noReciteDays: 7, planLagPct: 30 };
 const base: FollowUpInput = { absences: 0, lastReciteDate: "2026-10-19", joinedAt: "2025-09-01", planPages: 0, pages: 0, today: "2026-10-20" };
@@ -61,5 +61,43 @@ describe("طلاب يحتاجون متابعة", () => {
     expect(daysBetween("2026-09-28", "2026-10-03")).toBe(5);
     expect(daysBetween("2025-12-30", "2026-01-02")).toBe(3);
     expect(daysBetween("2026-10-20", "2026-10-20")).toBe(0);
+  });
+});
+
+describe("تصفية قائمة المتابعة حسب الحلقة والسبب", () => {
+  const sample: Array<{ id: string; circleId: string; reasons: FollowUpReason[] }> = [
+    { id: "s1", circleId: "c1", reasons: [{ kind: "absence", count: 3 }] },
+    { id: "s2", circleId: "c1", reasons: [{ kind: "noRecite", days: 8, never: false }, { kind: "planLag", lagPct: 40, expectedPages: 10, pages: 6, planPages: 20 }] },
+    { id: "s3", circleId: "c2", reasons: [{ kind: "absence", count: 4 }, { kind: "planLag", lagPct: 50, expectedPages: 10, pages: 5, planPages: 20 }] }
+  ];
+
+  it("يميز أنواع الأسباب المعروفة فقط", () => {
+    expect(isFollowUpReasonKind("absence")).toBe(true);
+    expect(isFollowUpReasonKind("noRecite")).toBe(true);
+    expect(isFollowUpReasonKind("planLag")).toBe(true);
+    expect(isFollowUpReasonKind("")).toBe(false);
+    expect(isFollowUpReasonKind("unknown")).toBe(false);
+  });
+
+  it("بلا تصفية يعيد الكل", () => {
+    expect(filterFollowUpStudents(sample, {}).map((s) => s.id)).toEqual(["s1", "s2", "s3"]);
+  });
+
+  it("يصفّي حسب الحلقة", () => {
+    expect(filterFollowUpStudents(sample, { circleId: "c1" }).map((s) => s.id)).toEqual(["s1", "s2"]);
+    expect(filterFollowUpStudents(sample, { circleId: "c2" }).map((s) => s.id)).toEqual(["s3"]);
+    expect(filterFollowUpStudents(sample, { circleId: "c3" })).toEqual([]);
+  });
+
+  it("يصفّي حسب السبب", () => {
+    expect(filterFollowUpStudents(sample, { reason: "absence" }).map((s) => s.id)).toEqual(["s1", "s3"]);
+    expect(filterFollowUpStudents(sample, { reason: "noRecite" }).map((s) => s.id)).toEqual(["s2"]);
+    expect(filterFollowUpStudents(sample, { reason: "planLag" }).map((s) => s.id)).toEqual(["s2", "s3"]);
+  });
+
+  it("يجمع التصفية بالحلقة والسبب معاً، ويتجاهل السبب غير المعروف", () => {
+    expect(filterFollowUpStudents(sample, { circleId: "c1", reason: "planLag" }).map((s) => s.id)).toEqual(["s2"]);
+    expect(filterFollowUpStudents(sample, { circleId: "c2", reason: "noRecite" })).toEqual([]);
+    expect(filterFollowUpStudents(sample, { circleId: "c1", reason: "invalid" }).map((s) => s.id)).toEqual(["s1", "s2"]);
   });
 });
