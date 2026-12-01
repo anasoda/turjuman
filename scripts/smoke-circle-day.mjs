@@ -103,6 +103,8 @@ const nextMonth = (() => {
 const monthly = (m = month, cookie = admin) => call(`/api/circle-day/monthly?month=${m}`, "GET", undefined, cookie);
 
 // تسجيل بيد المحفّظ (teacher1) في حلقة الفجر للتحقق من فصل المحفّظ عن الإدارة
+let teacherRecStudentId = created.data.id;
+let teacherRecDate = dayB;
 if (dayB.startsWith(month)) {
   const tRec = await call("/api/daily", "POST", { studentId: created.data.id, date: dayB, attendance: "present", from: { surah: 113, ayah: 1 }, to: { surah: 113, ayah: 5 }, grade: "", review: null, next: null, note: "" }, teacher1);
   assert.equal(tRec.status, 201, JSON.stringify(tRec.data));
@@ -112,15 +114,27 @@ if (dayB.startsWith(month)) {
     birth: "2013-02-03", gender: "male", circleId: fajr.id, guardianId, direction: "descending", lastSurah: 114, lastAyah: 0
   }, admin);
   assert.equal(s2.status, 201, JSON.stringify(s2.data));
+  teacherRecStudentId = s2.data.id;
+  teacherRecDate = today;
   const tRec = await call("/api/daily", "POST", { studentId: s2.data.id, date: today, attendance: "present", from: { surah: 113, ayah: 1 }, to: { surah: 113, ayah: 5 }, grade: "", review: null, next: null, note: "" }, teacher1);
   assert.equal(tRec.status, 201, JSON.stringify(tRec.data));
 }
+
+const mBeforeEdit = (await monthly(month, admin)).data.circles.find((c) => c.id === fajr.id);
+// تعديل الإدارة لملاحظة سجلٍ أدخله المحفّظ لا يمحو recorded_by الخاص بالمحفّظ
+const adminEdit = await call("/api/daily", "POST", {
+  studentId: teacherRecStudentId, date: teacherRecDate, attendance: "present",
+  from: { surah: 113, ayah: 1 }, to: { surah: 113, ayah: 5 }, grade: "", review: null, next: null, note: "مراجعة إدارية"
+}, admin);
+assert.equal(adminEdit.status, 200, JSON.stringify(adminEdit.data));
 
 const mRes = await monthly(month, admin);
 assert.equal(mRes.status, 200, JSON.stringify(mRes.data));
 assert.equal(mRes.data.month, month);
 const fajrMonth = mRes.data.circles.find((c) => c.id === fajr.id);
 assert.ok(fajrMonth, "حلقة الفجر في إنجازات الشهر");
+assert.equal(fajrMonth.teacherRecords, mBeforeEdit.teacherRecords, "تعديل الإدارة لا يُنقص سجلات المحفّظ");
+assert.equal(fajrMonth.adminRecords, mBeforeEdit.adminRecords, "تعديل الإدارة لسجل محفّظ لا يُحسب كسجل إدارة");
 assert.ok(fajrMonth.teacherRecords >= 1 && fajrMonth.teacherSessions >= 1, `سجلات المحفّظ: ${JSON.stringify(fajrMonth)}`);
 if (dayA.startsWith(month)) {
   assert.ok(fajrMonth.adminRecords >= 1, `سجلات الإدارة: ${JSON.stringify(fajrMonth)}`);

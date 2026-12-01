@@ -168,4 +168,39 @@ describe("مرونة التطبيق عند ضعف الإنترنت", () => {
     });
     expect(getSyncState().servedFromCache).toBe(true);
   });
+
+  it("معاينة لوحة اليوم دون إنترنت تحتفظ بالمطلوب في اللقاء القادم وملاحظته", async () => {
+    const { overlayPending } = await import("../../src/lib/offline-view");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    await api("/api/daily", {
+      method: "POST",
+      body: {
+        studentId: "st1",
+        date: "2026-12-01",
+        attendance: "present",
+        from: { surah: 78, ayah: 1 },
+        to: { surah: 78, ayah: 15 },
+        grade: "ممتاز",
+        review: null,
+        next: {
+          memorize: { from: { surah: 78, ayah: 16 }, to: { surah: 78, ayah: 30 } },
+          review: { from: { surah: 114, ayah: 1 }, to: { surah: 113, ayah: 5 } },
+          note: "التحضير جيداً"
+        },
+        note: ""
+      }
+    });
+    const overlaid = await overlayPending("/api/daily/board?date=2026-12-01&circleId=c1", {
+      rows: [{ student: { id: "st1", direction: "descending", lastSurah: 79, lastAyah: 46, nextStart: { surah: 78, ayah: 1 }, reviewNext: null, reviewLast: null }, record: null }]
+    }, "u-res");
+    const rec = overlaid.rows[0].record as Record<string, unknown>;
+    expect(rec.pending).toBe(true);
+    expect(rec.nextMemorizeFromSurah).toBe(78);
+    expect(rec.nextMemorizeFromAyah).toBe(16);
+    expect(rec.nextMemorizeToSurah).toBe(78);
+    expect(rec.nextMemorizeToAyah).toBe(30);
+    expect(rec.nextReviewFromSurah).toBe(114);
+    expect(rec.nextReviewToSurah).toBe(113);
+    expect(rec.nextNote).toBe("التحضير جيداً");
+  });
 });

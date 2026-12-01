@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { Direction } from "@shared/constants";
 import { countPages, countVerses, endAfterPages, isValidRange, mushafPageFor, nextStart, rangeDirection, type Position } from "@shared/quran";
 import { CancelSessionBar } from "../components/CancelSession";
@@ -40,10 +40,13 @@ export function Daily() {
   const [editing, setEditing] = useState<{ student: BoardStudent; record: DailyRecord | null } | null>(null);
   const [reporting, setReporting] = useState(false);
   const [onlyUnrecorded, setOnlyUnrecorded] = useState(false);
+  const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
+  useEffect(() => { setSavedIds({}); }, [effectiveCircle, date, board.data]);
   const rows = board.data?.rows ?? [];
-  const done = rows.filter((r) => r.record).length;
+  const isRecorded = (r: { student: BoardStudent; record: DailyRecord | null }) => !!r.record || !!savedIds[r.student.id];
+  const done = rows.filter(isRecorded).length;
   const pendingCount = rows.length - done;
-  const visibleRows = onlyUnrecorded ? rows.filter((r) => !r.record) : rows;
+  const visibleRows = onlyUnrecorded ? rows.filter((r) => !isRecorded(r)) : rows;
   const nextRow = useMemo(() => {
     if (!editing) return null;
     const idx = rows.findIndex((r) => r.student.id === editing.student.id);
@@ -52,8 +55,8 @@ export function Daily() {
     const after = rows.slice(idx + 1).filter(canOpen);
     const before = rows.slice(0, idx).filter(canOpen);
     const candidates = [...after, ...before];
-    return candidates.find((r) => !r.record) ?? (onlyUnrecorded ? null : after[0] ?? null);
-  }, [editing, rows, board.data?.cancellation, onlyUnrecorded]);
+    return candidates.find((r) => !isRecorded(r)) ?? (onlyUnrecorded ? null : after[0] ?? null);
+  }, [editing, rows, board.data?.cancellation, onlyUnrecorded, savedIds]);
 
   return (
     <main className="page">
@@ -90,7 +93,7 @@ export function Daily() {
               {record ? (
                 <>
                   <small>
-                    {record.attendance === "absent" ? "غائب" : record.attendance === "excused" ? `بعذر: ${record.note}` : record.fromSurah
+                    {record.attendance === "absent" ? "غائب" : record.attendance === "excused" ? `بعذر: ${record.note}` : record.attendance === "not_memorized" ? (record.note ? `حضر ولم يسمّع: ${record.note}` : "حضر ولم يسمّع") : record.fromSurah
                       ? `حفظ: ${fmtPos({ surah: record.fromSurah, ayah: record.fromAyah! })} ← ${fmtPos(record.toSurah ? { surah: record.toSurah, ayah: record.toAyah! } : null)} · ${record.pages} ص`
                       : "بلا حفظ جديد"}
                     {record.grade ? ` · ${record.grade}` : ""}
@@ -135,7 +138,9 @@ export function Daily() {
           record={editing.record}
           hasNext={!!nextRow}
           onClose={() => setEditing(null)}
-          onSaved={(advance) => {
+          onSaved={(advance, deleted) => {
+            const savedStudentId = editing.student.id;
+            setSavedIds((prev) => deleted ? { ...prev, [savedStudentId]: false } : { ...prev, [savedStudentId]: true });
             if (advance && nextRow) setEditing({ student: nextRow.student, record: nextRow.record });
             else setEditing(null);
             void board.reload();
@@ -146,7 +151,7 @@ export function Daily() {
   );
 }
 
-function DailyForm({ date, monthSessions, student, record, hasNext, onClose, onSaved }: { date: string; monthSessions: number | null; student: BoardStudent; record: DailyRecord | null; hasNext: boolean; onClose: () => void; onSaved: (advance: boolean) => void }) {
+function DailyForm({ date, monthSessions, student, record, hasNext, onClose, onSaved }: { date: string; monthSessions: number | null; student: BoardStudent; record: DailyRecord | null; hasNext: boolean; onClose: () => void; onSaved: (advance: boolean, deleted?: boolean) => void }) {
   const { settings } = useMe();
   const { busy, run } = useAction();
   const { confirm } = useUi();
@@ -160,9 +165,9 @@ function DailyForm({ date, monthSessions, student, record, hasNext, onClose, onS
   const rInitTo: Position = hadReview ? { surah: record!.reviewToSurah!, ayah: record!.reviewToAyah! } : rInitFrom;
   const hadNextMemorize = !!record?.nextMemorizeFromSurah;
   const hadNextReview = !!record?.nextReviewFromSurah;
-  const nMemInitFrom: Position = hadNextMemorize ? { surah: record!.nextMemorizeFromSurah!, ayah: record!.nextMemorizeFromAyah! } : nextStart(dir, initialTo) ?? initialTo;
+  const nMemInitFrom: Position = hadNextMemorize ? { surah: record!.nextMemorizeFromSurah!, ayah: record!.nextMemorizeFromAyah! } : record?.toSurah ? (nextStart(dir, initialTo) ?? initialTo) : initialFrom;
   const nMemInitTo: Position = hadNextMemorize ? { surah: record!.nextMemorizeToSurah!, ayah: record!.nextMemorizeToAyah! } : nMemInitFrom;
-  const nRevInitFrom: Position = hadNextReview ? { surah: record!.nextReviewFromSurah!, ayah: record!.nextReviewFromAyah! } : nextStart(dir, rInitTo) ?? rInitTo;
+  const nRevInitFrom: Position = hadNextReview ? { surah: record!.nextReviewFromSurah!, ayah: record!.nextReviewFromAyah! } : hadReview ? (nextStart(dir, rInitTo) ?? rInitTo) : rInitFrom;
   const nRevInitTo: Position = hadNextReview ? { surah: record!.nextReviewToSurah!, ayah: record!.nextReviewToAyah! } : nRevInitFrom;
   const [attendance, setAttendance] = useState<Attendance>(record?.attendance ?? "present");
   const [doHifz, setDoHifz] = useState(record ? !!record.fromSurah || !hadReview : true);
@@ -203,6 +208,14 @@ function DailyForm({ date, monthSessions, student, record, hasNext, onClose, onS
   const rCalc = useMemo(() => (attends && doReview && rDir ? { verses: countVerses(rDir, rFrom, rTo), pages: countPages(rDir, rFrom, rTo) } : null), [attends, doReview, rDir, rFrom, rTo]);
 
   const save = async (advance: boolean) => {
+    if (attends && doHifz && calc && calc.pages > 10) {
+      const ok = await confirm({
+        title: `تأكيد تسجيل ${calc.pages} صفحة حفظ جديد`,
+        message: `أنت على وشك تسجيل ${calc.pages} صفحة حفظ جديد (${calc.verses} آية) في يوم واحد. هل نطاق الحفظ صحيح؟`,
+        confirmLabel: "نعم، احفظ"
+      });
+      if (!ok) return;
+    }
     const body = {
       studentId: student.id, date, attendance,
       from: attends && doHifz ? from : null, to: attends && doHifz ? to : null, grade: attends && doHifz ? grade : "",
@@ -222,7 +235,7 @@ function DailyForm({ date, monthSessions, student, record, hasNext, onClose, onS
   };
   const remove = async () => {
     if (!record || !(await confirm({ title: "حذف سجل اليوم؟", confirmLabel: "حذف", danger: true }))) return;
-    if (await confirm({ title: "تأكيد الحذف", message: "هل أنت متأكد؟ لا يمكن التراجع.", confirmLabel: "حذف", danger: true }) && await run(() => api(`/api/daily/${record.id}`, { method: "DELETE" }), "حذف")) onSaved(false);
+    if (await confirm({ title: "تأكيد الحذف", message: "هل أنت متأكد؟ لا يمكن التراجع.", confirmLabel: "حذف", danger: true }) && await run(() => api(`/api/daily/${record.id}`, { method: "DELETE" }), "حذف")) onSaved(false, true);
   };
   const gradeSelect = (value: string, set: (v: string) => void) => (
     <Field label="التقييم">
@@ -297,7 +310,15 @@ function DailyForm({ date, monthSessions, student, record, hasNext, onClose, onS
               <b className="rec-head"><span className="ico-badge">{Icons.calendar}</span>المطلوب في اللقاء القادم</b>
               <p className="muted" style={{ margin: 0, fontSize: ".85rem" }}>يمكن تحديد حفظ ومراجعة معاً؛ يُرسَل إشعاراً فورياً لولي الأمر بما هو مطلوب من الطالب في اللقاء القادم.</p>
               <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 700 }}>
-                <input type="checkbox" checked={doNextMemorize} onChange={(e) => { setDoNextMemorize(e.target.checked); if (e.target.checked && !hadNextMemorize && memShare > 0) setNMemTo(endAfterPages(dir, nMemFrom, memShare)); }} style={{ width: 18, height: 18 }} />حفظ
+                <input type="checkbox" checked={doNextMemorize} onChange={(e) => {
+                  const checked = e.target.checked;
+                  setDoNextMemorize(checked);
+                  if (checked && !hadNextMemorize) {
+                    const base = doHifz && hifzValid ? (nextStart(dir, to) ?? to) : nMemInitFrom;
+                    setNMemFrom(base);
+                    setNMemTo(memShare > 0 ? endAfterPages(dir, base, memShare) : base);
+                  }
+                }} style={{ width: 18, height: 18 }} />حفظ
               </label>
               {doNextMemorize && (
                 <>
@@ -308,7 +329,16 @@ function DailyForm({ date, monthSessions, student, record, hasNext, onClose, onS
                 </>
               )}
               <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 700 }}>
-                <input type="checkbox" checked={doNextReview} onChange={(e) => { setDoNextReview(e.target.checked); if (e.target.checked && !hadNextReview && revShare > 0) setNRevTo(endAfterPages(nRevDir ?? dir, nRevFrom, revShare)); }} style={{ width: 18, height: 18 }} />مراجعة
+                <input type="checkbox" checked={doNextReview} onChange={(e) => {
+                  const checked = e.target.checked;
+                  setDoNextReview(checked);
+                  if (checked && !hadNextReview) {
+                    const baseDir = doReview && rDir ? rDir : dir;
+                    const base = doReview && rDir ? (nextStart(rDir, rTo) ?? rTo) : nRevInitFrom;
+                    setNRevFrom(base);
+                    setNRevTo(revShare > 0 ? endAfterPages(baseDir, base, revShare) : base);
+                  }
+                }} style={{ width: 18, height: 18 }} />مراجعة
               </label>
               {doNextReview && (
                 <>

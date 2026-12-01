@@ -123,7 +123,7 @@ circleDayRoutes.post("/remind", requireAuth("admin", "secretary", "stage_manager
   const circle = await c.env.DB.prepare("SELECT id, name FROM circles WHERE id = ? AND center_id = ?").bind(b.circleId, auth.centerId).first<{ id: string; name: string }>();
   if (!circle) fail(404, "الحلقة غير موجودة");
   await assertStageCircle(c, circle.id);
-  const cancelled = await c.env.DB.prepare("SELECT 1 FROM session_cancellations WHERE circle_id = ? AND date = ?").bind(circle.id, b.date).first();
+  const cancelled = await c.env.DB.prepare("SELECT 1 FROM session_cancellations WHERE center_id = ? AND circle_id = ? AND date = ?").bind(auth.centerId, circle.id, b.date).first();
   if (cancelled) fail(409, "حصة هذا اليوم ملغاة؛ لا يلزم تسجيل");
 
   const [{ n: students }, { n: recorded }] = await Promise.all([
@@ -133,7 +133,8 @@ circleDayRoutes.post("/remind", requireAuth("admin", "secretary", "stage_manager
                        WHERE d.center_id = ? AND d.date = ? AND COALESCE(d.circle_id, ${circleOnSql("s")}) = ?`)
       .bind(auth.centerId, b.date, b.date, circle.id).first<{ n: number }>().then((r) => r ?? { n: 0 })
   ]);
-  if (students > 0 && recorded >= students) fail(409, "سُجّلت متابعة جميع طلاب الحلقة في هذا اليوم");
+  if (students === 0) fail(409, "لا يوجد طلاب في هذه الحلقة");
+  if (recorded >= students) fail(409, "سُجّلت متابعة جميع طلاب الحلقة في هذا اليوم");
   const { results: days } = await c.env.DB.prepare("SELECT weekday FROM circle_schedule WHERE circle_id = ?").bind(circle.id).all<{ weekday: number }>();
   if (days.length && recorded === 0 && !days.some((d) => d.weekday === weekdayOf(b.date))) fail(409, "لا حصة لهذه الحلقة في هذا اليوم حسب جدولها");
 

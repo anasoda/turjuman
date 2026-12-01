@@ -111,7 +111,7 @@ dailyRoutes.get("/board", requireAuth("admin", "secretary", "teacher", "stage_ma
   const lastRev = await lastReviews(c.env.DB, auth.centerId, circleId, date);
   const { results: notices } = await c.env.DB.prepare(`SELECT n.student_id AS studentId, n.reason FROM absence_notices n JOIN students s ON s.id = n.student_id WHERE n.center_id = ? AND ${circleOnSql("s")} = ? AND n.date = ?`).bind(auth.centerId, date, circleId, date).all<{ studentId: string; reason: string }>();
   const noticeBy = new Map(notices.map((n) => [n.studentId, n.reason]));
-  const cancellation = await c.env.DB.prepare("SELECT id, reason FROM session_cancellations WHERE circle_id = ? AND date = ?").bind(circleId, date).first<{ id: string; reason: string }>();
+  const cancellation = await c.env.DB.prepare("SELECT id, reason FROM session_cancellations WHERE center_id = ? AND circle_id = ? AND date = ?").bind(auth.centerId, circleId, date).first<{ id: string; reason: string }>();
   return c.json({
     date, circleId, circleName: circle.name, scheduled, tests: await circleTests(c.env.DB, auth.centerId, circleId, date, date), monthSessions: await monthSessionCount(c.env.DB, circleId, date), cancellation: cancellation ?? null,
     rows: students.map((s) => ({ student: { ...s, nextStart: nextStart(s.direction, { surah: s.lastSurah, ayah: s.lastAyah }), ...reviewHint(s.direction, lastRev.get(s.id), s.reviewStartSurah, s.reviewStartAyah) }, record: byStudent.get(s.id) ?? null, absenceNotice: noticeBy.get(s.id) ?? null }))
@@ -196,7 +196,7 @@ dailyRoutes.post("/", requireAuth("admin", "secretary", "teacher", "stage_manage
   if (student.archivedAt) fail(400, "الطالب مؤرشف");
   const circleId = student.circleId;
   if (!circleId) fail(400, "الطالب غير مسجَّل في حلقة");
-  const cancelled = await c.env.DB.prepare("SELECT reason FROM session_cancellations WHERE circle_id = ? AND date = ?").bind(circleId, b.date).first<{ reason: string }>();
+  const cancelled = await c.env.DB.prepare("SELECT reason FROM session_cancellations WHERE center_id = ? AND circle_id = ? AND date = ?").bind(auth.centerId, circleId, b.date).first<{ reason: string }>();
   if (cancelled) fail(409, `حصة هذا اليوم ملغاة (${cancelled.reason})؛ أعدها من لوحة التسميع إن أردت تسجيل متابعة`);
   // قرار المالك (البند 4): التسجيل مسموح دائماً حتى خارج جدول الحلقة (حصة تعويضية/إضافية)؛ الجدول تنبيه فقط
   const offSchedule = !(await circleHasSession(c.env.DB, circleId, b.date));
@@ -242,11 +242,22 @@ dailyRoutes.post("/", requireAuth("admin", "secretary", "teacher", "stage_manage
   }
   const now = Date.now();
   const existing = await c.env.DB.prepare(
-    `SELECT id, next_memorize_from_surah AS mfs, next_memorize_from_ayah AS mfa, next_memorize_to_surah AS mts, next_memorize_to_ayah AS mta,
+    `SELECT id, attendance, recorded_by AS recordedBy, next_note AS nextNote,
+            next_memorize_from_surah AS mfs, next_memorize_from_ayah AS mfa, next_memorize_to_surah AS mts, next_memorize_to_ayah AS mta,
             next_review_from_surah AS rfs, next_review_from_ayah AS rfa, next_review_to_surah AS rts, next_review_to_ayah AS rta
-       FROM daily_records WHERE student_id = ? AND date = ?`
-  ).bind(student.id, b.date).first<{ id: string; mfs: number | null; mfa: number | null; mts: number | null; mta: number | null; rfs: number | null; rfa: number | null; rts: number | null; rta: number | null }>();
+       FROM daily_records WHERE center_id = ? AND student_id = ? AND date = ?`
+  ).bind(auth.centerId, student.id, b.date).first<{ id: string; attendance: string; recordedBy: string | null; nextNote: string; mfs: number | null; mfa: number | null; mts: number | null; mta: number | null; rfs: number | null; rfa: number | null; rts: number | null; rta: number | null }>();
   const id = existing?.id ?? newId();
+  // حماية التزام المحفّظ: تعديل الإدارة لسجلٍ أدخله أحد معلّمي الحلقة لا يمحو recorded_by الأصلي للمحفّظ
+  let recordedBy = auth.userId;
+  if (existing?.recordedBy && existing.recordedBy !== auth.userId) {
+    const { results: cTeachers } = await c.env.DB.prepare("SELECT teacher_id AS id FROM circle_teachers WHERE circle_id = ?").bind(circleId).all<{ id: string }>();
+    const tSet = new Set(cTeachers.map((t) => t.id));
+    if (tSet.has(existing.recordedBy) && !tSet.has(auth.userId)) recordedBy = existing.recordedBy;
+  }
+  const savedGrade = from ? b.grade : "";
+  const savedReviewGrade = rFrom ? (b.review?.grade ?? "") : "";
+  const savedNextNote = (nMemFrom || nRevFrom) ? (b.next?.note ?? "") : "";
   await c.env.DB.prepare(
     `INSERT INTO daily_records (id, center_id, student_id, circle_id, recorded_by, date, attendance, direction, from_surah, from_ayah, to_surah, to_ayah, verses, pages, grade, note, created_at, updated_at,
                                 review_from_surah, review_from_ayah, review_to_surah, review_to_ayah, review_verses, review_pages, review_grade, review_general,
@@ -262,12 +273,12 @@ dailyRoutes.post("/", requireAuth("admin", "secretary", "teacher", "stage_manage
        next_memorize_to_surah = excluded.next_memorize_to_surah, next_memorize_to_ayah = excluded.next_memorize_to_ayah,
        next_review_from_surah = excluded.next_review_from_surah, next_review_from_ayah = excluded.next_review_from_ayah,
        next_review_to_surah = excluded.next_review_to_surah, next_review_to_ayah = excluded.next_review_to_ayah, next_note = excluded.next_note`
-  ).bind(id, auth.centerId, student.id, circleId, auth.userId, b.date, b.attendance, student.direction, from?.surah ?? null, from?.ayah ?? null, to?.surah ?? null, to?.ayah ?? null,
-    verses, pages, b.grade, b.note, now, now,
-    rFrom?.surah ?? null, rFrom?.ayah ?? null, rTo?.surah ?? null, rTo?.ayah ?? null, rVerses, rPages, b.review?.grade ?? "", rFrom && b.review?.general ? 1 : 0,
+  ).bind(id, auth.centerId, student.id, circleId, recordedBy, b.date, b.attendance, student.direction, from?.surah ?? null, from?.ayah ?? null, to?.surah ?? null, to?.ayah ?? null,
+    verses, pages, savedGrade, b.note, now, now,
+    rFrom?.surah ?? null, rFrom?.ayah ?? null, rTo?.surah ?? null, rTo?.ayah ?? null, rVerses, rPages, savedReviewGrade, rFrom && b.review?.general ? 1 : 0,
     nMemFrom?.surah ?? null, nMemFrom?.ayah ?? null, nMemTo?.surah ?? null, nMemTo?.ayah ?? null,
     nRevFrom?.surah ?? null, nRevFrom?.ayah ?? null, nRevTo?.surah ?? null, nRevTo?.ayah ?? null,
-    b.next?.note ?? "").run();
+    savedNextNote).run();
 
   // آخر موضع محفوظ يتقدّم تلقائياً (لا يتراجع عند التعديل/الحذف — يعدّله الكادر يدوياً من بطاقة الطالب)
   if (to) {
@@ -277,7 +288,8 @@ dailyRoutes.post("/", requireAuth("admin", "secretary", "teacher", "stage_manage
       await c.env.DB.prepare("UPDATE students SET last_surah = ?, last_ayah = ?, updated_at = ? WHERE id = ?").bind(next.surah, next.ayah, now, student.id).run();
     }
   }
-  if (b.attendance === "absent") {
+  // إشعار الغياب يُرسل مرة واحدة فقط عند انتقال السجل إلى غائب (لا يتكرر عند تعديل ملاحظة)
+  if (b.attendance === "absent" && existing?.attendance !== "absent") {
     const uids = await studentRecipients(c.env.DB, student.id);
     await notifyMany(c.env.DB, uids, { centerId: auth.centerId, kind: "absence", title: "تسجيل غياب", body: `سُجّل غياب ${student.name} بتاريخ ${b.date}. إن كان لعذر فأبلغ المحفّظ من البوابة.` });
     await pushInBackground(c, auth.centerId, uids, { title: "تسجيل غياب", body: `سُجّل غياب ${student.name} بتاريخ ${b.date}.`, link: "/app" });
@@ -289,7 +301,8 @@ dailyRoutes.post("/", requireAuth("admin", "secretary", "teacher", "stage_manage
   const existingRevFrom: Position | null = existing?.rfs ? { surah: existing.rfs, ayah: existing.rfa! } : null;
   const existingRevTo: Position | null = existing?.rts ? { surah: existing.rts, ayah: existing.rta! } : null;
   const nextChanged =
-    !posEq(nMemFrom, existingMemFrom) || !posEq(nMemTo, existingMemTo) || !posEq(nRevFrom, existingRevFrom) || !posEq(nRevTo, existingRevTo);
+    !posEq(nMemFrom, existingMemFrom) || !posEq(nMemTo, existingMemTo) || !posEq(nRevFrom, existingRevFrom) || !posEq(nRevTo, existingRevTo) ||
+    (b.next?.note ?? "") !== (existing?.nextNote ?? "");
   if ((nMemFrom || nRevFrom) && nextChanged) {
     const { results: sched } = await c.env.DB.prepare("SELECT weekday FROM circle_schedule WHERE circle_id = ?").bind(circleId).all<{ weekday: number }>();
     const nextDate = nextWeekdayDate(b.date, sched.map((r) => r.weekday));

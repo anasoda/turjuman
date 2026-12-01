@@ -5,7 +5,12 @@ import { applyPendingSession, applyPendingTests, type OfflineTestRow } from "./o
 import { getCenterId } from "./center";
 import type { MeResponse, Student } from "./types";
 
-type DailyInput = { studentId: string; date: string; attendance: string; from: Position | null; to: Position | null; grade: string; review: { from: Position; to: Position; grade: string; general?: boolean } | null; note: string };
+type DailyInput = {
+  studentId: string; date: string; attendance: string; from: Position | null; to: Position | null; grade: string;
+  review: { from: Position; to: Position; grade: string; general?: boolean } | null;
+  next?: { memorize: { from: Position; to: Position } | null; review: { from: Position; to: Position } | null; note: string } | null;
+  note: string;
+};
 type StaffInput = { userId: string; date: string; status: string; note: string };
 type ReportInput = { month: string; rows: Array<{ studentId: string; end: Position | null }> };
 type DailySource = { student_id: string; date: string; attendance: string; from_surah: number | null; from_ayah: number | null; to_surah: number | null; to_ayah: number | null; verses: number; review_from_surah: number | null; review_from_ayah: number | null; review_to_surah: number | null; review_to_ayah: number | null };
@@ -44,6 +49,7 @@ function dailyBoard<T>(data: T, date: string, items: OutboxItem[]): T {
     const from = attended ? entry.from : null, to = attended ? entry.to : null;
     const review = attended ? entry.review : null;
     const reviewDir = review ? rangeDirection(dir, review.from, review.to) : null;
+    const next = attended ? entry.next ?? null : null;
     return { ...row, student, record: {
       ...row.record, id: row.record?.id ?? `pending:${row.student.id}:${date}`, studentId: row.student.id, date,
       attendance: entry.attendance, direction: dir, fromSurah: from?.surah ?? null, fromAyah: from?.ayah ?? null,
@@ -53,7 +59,13 @@ function dailyBoard<T>(data: T, date: string, items: OutboxItem[]): T {
       reviewFromSurah: review?.from.surah ?? null, reviewFromAyah: review?.from.ayah ?? null,
       reviewToSurah: review?.to.surah ?? null, reviewToAyah: review?.to.ayah ?? null,
       reviewPages: review && reviewDir ? countPages(reviewDir, review.from, review.to) : 0,
-      reviewGrade: review?.grade ?? "", reviewGeneral: review?.general ?? false, pending: true
+      reviewGrade: review?.grade ?? "", reviewGeneral: review?.general ?? false,
+      nextMemorizeFromSurah: next?.memorize?.from.surah ?? null, nextMemorizeFromAyah: next?.memorize?.from.ayah ?? null,
+      nextMemorizeToSurah: next?.memorize?.to.surah ?? null, nextMemorizeToAyah: next?.memorize?.to.ayah ?? null,
+      nextReviewFromSurah: next?.review?.from.surah ?? null, nextReviewFromAyah: next?.review?.from.ayah ?? null,
+      nextReviewToSurah: next?.review?.to.surah ?? null, nextReviewToAyah: next?.review?.to.ayah ?? null,
+      nextNote: next?.note ?? "",
+      pending: true
     } };
   }) } as T;
 }
