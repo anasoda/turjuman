@@ -596,3 +596,27 @@ table.grid tr.bad td { color: var(--rose, #c0392b); }
 .lightbox-close { position: absolute; top: 12px; inset-inline-end: 12px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .2); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; }
 .lightbox-close:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .lightbox { animation: none; } }
+
+/* ---------- حقل كلمة المرور (إظهار/إخفاء) وتلميح الدخول وبطاقة التنبيهات ---------- */
+.pw-wrap { position: relative; display: flex; align-items: center; }
+.pw-wrap input { padding-inline-end: 48px; }
+.pw-toggle {
+  position: absolute; inset-inline-end: 4px; width: 40px; height: 40px; display: grid; place-items: center;
+  border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer;
+}
+.pw-toggle:hover { color: var(--green); background: var(--green-soft); }
+.pw-toggle:focus-visible { outline: 2px solid var(--green-2); outline-offset: -2px; }
+.pw-toggle svg { width: 20px; height: 20px; }
+.login-hint {
+  background: var(--green-soft); color: var(--green); padding: 10px 12px; border-radius: 14px;
+  font-size: .88rem; line-height: 1.6; border: 1px solid color-mix(in srgb, var(--green) 22%, transparent);
+}
+.push-card { position: relative; display: grid; gap: 10px; padding-inline-end: 40px; }
+.push-card-head { display: flex; align-items: center; gap: 12px; }
+.push-card-head .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.push-card-close {
+  position: absolute; top: 8px; inset-inline-end: 8px; width: 32px; height: 32px; display: grid; place-items: center;
+  border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: 1.4rem; line-height: 1; cursor: pointer;
+}
+.push-card-close:hover { background: var(--gold-soft); color: var(--ink); }
+.push-card .btn { justify-self: start; }

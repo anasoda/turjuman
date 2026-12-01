@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { isQueued } from "../lib/api";
 
 /* ---------- ورقة منبثقة (Sheet): بديل نوافذ prompt/alert ---------- */
@@ -78,6 +78,25 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   );
 }
 
+/** حقل كلمة مرور مع زر إظهار وإخفاء. */
+export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="pw-wrap" dir="ltr">
+      <input {...props} type={show ? "text" : "password"} dir="ltr" />
+      <button
+        type="button"
+        className="pw-toggle"
+        onClick={() => setShow((v) => !v)}
+        aria-label={show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+        aria-pressed={show}
+      >
+        {show ? Icons.eyeOff : Icons.eye}
+      </button>
+    </div>
+  );
+}
+
 /** ينفّذ إجراءً غير متزامن ويعرض رسالة الخطأ عبر toast. يعيد true عند النجاح. */
 export function useAction() {
   const { toast } = useUi();
@@ -128,6 +147,8 @@ export const Icons = {
   phone: svg("M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1.9.4 1.8.7 2.7a2 2 0 01-.5 2.1L8 9.8a16 16 0 006 6l1.3-1.3a2 2 0 012.1-.4c.9.3 1.8.6 2.7.7a2 2 0 011.7 2z"),
   chat: svg("M21 11.5a8.4 8.4 0 01-9 8.4 8.5 8.5 0 01-3.8-.9L3 21l1.9-5.2a8.4 8.4 0 01-.9-3.8 8.5 8.5 0 018.5-8.5h.5a8.5 8.5 0 018 8z"),
   search: svg("M21 21l-4.3-4.3M11 18a7 7 0 100-14 7 7 0 000 14"),
+  eye: svg("M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12zM12 15a3 3 0 100-6 3 3 0 000 6z"),
+  eyeOff: svg("M17.94 17.94A10.94 10.94 0 0112 19c-7 0-11-7-11-7a21.8 21.8 0 015.06-5.94M9.9 4.24A10.94 10.94 0 0112 5c7 0 11 7 11 7a21.8 21.8 0 01-2.16 3.19M14.12 14.12a3 3 0 11-4.24-4.24M1 1l22 22"),
   login: svg("M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4M14 7l-5 5 5 5M9 12h12")
 };
 

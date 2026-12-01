@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CancellationNotices } from "../components/CancellationNotices";
 import { Link, useSearchParams } from "react-router-dom";
 import { ROLE_LABELS } from "@shared/constants";
@@ -10,7 +10,8 @@ import { StudentPortal } from "./StudentPortal";
 import { ScheduleCard } from "./ScheduleAbsence";
 import { PrayerCard } from "../components/PrayerCard";
 import { AttentionCard } from "./Attention";
-import { Icons } from "../components/ui";
+import { Icons, useAction } from "../components/ui";
+import { enablePush, pushSupported, restorePush } from "../lib/push";
 import type { PrayerDay } from "@shared/prayer";
 
 /** بطاقة الصلاة في أعلى الرئيسية؛ وإن لم تُرفع المواعيد بعد يُنبَّه المدير مع رابط الرفع. */
@@ -70,6 +71,51 @@ export function Dashboard() {
   );
 }
 
+/** بطاقة في رئيسية ولي الأمر لتفعيل تنبيهات الهاتف بضغطة واحدة. */
+function GuardianPushCard() {
+  const [state, setState] = useState<"loading" | "off" | "on" | "denied">("loading");
+  const [dismissed, setDismissed] = useState(false);
+  const { busy, run } = useAction();
+
+  useEffect(() => {
+    if (!pushSupported()) { setState("on"); return; }
+    if (Notification.permission === "denied") { setState("denied"); return; }
+    void restorePush().then((ok) => setState(ok ? "on" : "off")).catch(() => setState("off"));
+  }, []);
+
+  if (dismissed || state === "loading" || state === "on") return null;
+
+  const activate = async () => {
+    const ok = await run(async () => {
+      await enablePush();
+    }, "فُعّلت تنبيهات الهاتف");
+    if (ok) setState("on");
+    else if (Notification.permission === "denied") setState("denied");
+  };
+
+  return (
+    <section className="card setup push-card">
+      <button type="button" className="push-card-close" aria-label="إخفاء" onClick={() => setDismissed(true)}>×</button>
+      <div className="push-card-head">
+        <span className="ico-badge gold" aria-hidden="true">{Icons.megaphone}</span>
+        <div className="grow">
+          <b>{state === "denied" ? "تنبيهات الهاتف موقوفة" : "فعّل تنبيهات الهاتف"}</b>
+          <small className="muted">
+            {state === "denied"
+              ? "اسمح للتطبيق بالإشعارات من إعدادات المتصفح لتصلك رسائل المحفّظ ونتائج الاختبارات."
+              : "لتصلك رسائل المحفّظ ونتائج الاختبارات وإلغاء الحصص فور حدوثها."}
+          </small>
+        </div>
+      </div>
+      {state === "off" && (
+        <button type="button" className="btn gold small" disabled={busy} onClick={() => void activate()}>
+          {busy ? "جارٍ التفعيل…" : "تفعيل التنبيهات"}
+        </button>
+      )}
+    </section>
+  );
+}
+
 /** بوابة ولي الأمر: تبويب لكل ابن، وبداخله بوابة الطالب نفسها. */
 function GuardianHome() {
   const [searchParams] = useSearchParams();
@@ -80,16 +126,20 @@ function GuardianHome() {
   const kids = data?.children ?? [];
   if (!kids.length) {
     return (
-      <section className="card">
-        <h3>لا أبناء مرتبطون بحسابك</h3>
-        <p className="muted" style={{ margin: 0 }}>راجع إدارة المركز لربط أبنائك بحسابك.</p>
-      </section>
+      <>
+        <GuardianPushCard />
+        <section className="card">
+          <h3>لا أبناء مرتبطون بحسابك</h3>
+          <p className="muted" style={{ margin: 0 }}>راجع إدارة المركز لربط أبنائك بحسابك.</p>
+        </section>
+      </>
     );
   }
   const wanted = picked || searchParams.get("studentId") || "";
   const current = kids.some((k) => k.id === wanted) ? wanted : kids[0].id;
   return (
     <>
+      <GuardianPushCard />
       {kids.length > 1 && (
         <div className="tabs" role="tablist" aria-label="الأبناء">
           {kids.map((k) => (

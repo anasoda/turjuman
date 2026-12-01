@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { BackupsCard } from "../components/BackupsCard";
 import { Link } from "react-router-dom";
 import { MIN_PASSWORD } from "@shared/constants";
-import { Field, Icons, Sheet, useAction, useUi } from "../components/ui";
+import { Field, Icons, PasswordInput, Sheet, useAction, useUi } from "../components/ui";
 import { api, flushNow } from "../lib/api";
 import { downloadFile } from "../lib/download";
 import { useMe, useSession } from "../lib/session";
@@ -138,9 +138,9 @@ export function PasswordSheet({ onClose, onChanged }: { onClose: () => void; onC
   return (
     <Sheet title="تغيير كلمة المرور" onClose={onClose}>
       <form className="form-grid" onSubmit={submit}>
-        <Field label="كلمة المرور الحالية"><input name="oldPassword" type="password" autoComplete="current-password" required dir="ltr" /></Field>
-        <Field label="كلمة المرور الجديدة" hint={`${MIN_PASSWORD} خانات على الأقل`}><input name="newPassword" type="password" autoComplete="new-password" minLength={MIN_PASSWORD} required dir="ltr" /></Field>
-        <Field label="تأكيد كلمة المرور الجديدة"><input name="confirm" type="password" autoComplete="new-password" minLength={MIN_PASSWORD} required dir="ltr" /></Field>
+        <Field label="كلمة المرور الحالية"><PasswordInput name="oldPassword" autoComplete="current-password" required /></Field>
+        <Field label="كلمة المرور الجديدة" hint={`${MIN_PASSWORD} خانات على الأقل`}><PasswordInput name="newPassword" autoComplete="new-password" minLength={MIN_PASSWORD} required /></Field>
+        <Field label="تأكيد كلمة المرور الجديدة"><PasswordInput name="confirm" autoComplete="new-password" minLength={MIN_PASSWORD} required /></Field>
         <button className="btn" disabled={busy}>حفظ</button>
       </form>
     </Sheet>

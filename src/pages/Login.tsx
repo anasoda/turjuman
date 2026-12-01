@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { Field } from "../components/ui";
+import { Field, PasswordInput } from "../components/ui";
 import { centerQuery } from "../lib/api";
 import { useFetch } from "../lib/hooks";
 import { useSession } from "../lib/session";
@@ -36,11 +36,14 @@ export function Login() {
           <b>{center.data?.center.name || CENTER_NAME}</b>
           <h1>أهلاً بك، سجّل دخولك للمتابعة</h1>
         </div>
+        <div className="login-hint">
+          <b>لدخول ولي الأمر لأول مرة:</b> اسم المستخدم وكلمة المرور الأولية هما <b>رقم الهوية</b>.
+        </div>
         <Field label="اسم المستخدم">
           <input name="username" autoComplete="username" required autoCapitalize="none" dir="ltr" />
         </Field>
         <Field label="كلمة المرور">
-          <input name="password" type="password" autoComplete="current-password" required dir="ltr" />
+          <PasswordInput name="password" autoComplete="current-password" required />
         </Field>
         {error && <div className="error-box" role="alert">{error}</div>}
         <button className="btn gold" disabled={busy} style={{ minHeight: 52, fontSize: "1.05rem" }}>{busy ? "يرجى الانتظار…" : "دخول"}</button>
